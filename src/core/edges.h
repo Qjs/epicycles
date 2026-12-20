@@ -16,5 +16,8 @@ void epi_edges_free(EpiEdgeMap *e);
 float epi_detail_threshold(float detail);
 /* Shortest chain (pixels) kept by tracing; non-increasing in detail, >= 2. */
 int epi_detail_min_chain(float detail);
+/* Total traced points kept (longest chains first); increasing in detail. Few, long strokes
+ * are what a modest number of circles can draw recognizably. */
+long epi_detail_point_budget(float detail);
 
 #endif

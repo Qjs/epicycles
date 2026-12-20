@@ -56,6 +56,9 @@ void test_drawing_from_share_moves_arrays(void);
 void test_circles_slider_roundtrip(void);
 void test_circles_clamp(void);
 void test_phase_wraps(void);
+/* test_trace.c (budget) */
+void test_order_respects_point_budget(void);
+void test_order_keeps_longest_even_over_budget(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -111,5 +114,8 @@ int main(void) {
     RUN_TEST(test_circles_slider_roundtrip);
     RUN_TEST(test_circles_clamp);
     RUN_TEST(test_phase_wraps);
+    /* trace budget */
+    RUN_TEST(test_order_respects_point_budget);
+    RUN_TEST(test_order_keeps_longest_even_over_budget);
     return UNITY_END();
 }

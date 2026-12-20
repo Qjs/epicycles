@@ -49,7 +49,7 @@ void test_trace_two_shapes_one_jump(void) {
     const int n = epi_trace_chains(&e, 5, &c);
     TEST_ASSERT_EQUAL_INT(2, n);
     EpiPolyline p;
-    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_trace_order(c, n, &p));
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_trace_order(c, n, EPI_MAX_PATH_POINTS, &p));
     int jumps = 0;
     for (int i = 0; i + 1 < p.count; ++i) {
         jumps += p.pen_down[i] == 0;
@@ -68,7 +68,7 @@ void test_order_starts_with_longest(void) {
     const int n = epi_trace_chains(&e, 5, &c);
     TEST_ASSERT_EQUAL_INT(2, n);
     EpiPolyline p;
-    epi_trace_order(c, n, &p);
+    epi_trace_order(c, n, EPI_MAX_PATH_POINTS, &p);
     TEST_ASSERT_TRUE(p.pts[0].x >= 40.0f);
     epi_polyline_free(&p);
     epi_chains_free(c, n);
@@ -88,7 +88,7 @@ void test_order_flips_chain_for_nearest_end(void) {
         c[1].pts[i] = (EpiVec2){(float)(30 - i), 0.0f};
     }
     EpiPolyline p;
-    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_trace_order(c, 2, &p));
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_trace_order(c, 2, EPI_MAX_PATH_POINTS, &p));
     TEST_ASSERT_EQUAL_INT(20, p.count);
     /* The longest chain may be walked either way; whichever end it finishes on, the next point is the nearest end. */
     const float end = p.pts[10].x;
@@ -112,10 +112,39 @@ void test_trace_caps_noise(void) {
     const int n = epi_trace_chains(&e, 2, &c);
     TEST_ASSERT_EQUAL_INT(EPI_MAX_CHAINS, n);
     EpiPolyline p;
-    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_trace_order(c, n, &p));
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_trace_order(c, n, EPI_MAX_PATH_POINTS, &p));
     TEST_ASSERT_TRUE(p.count <= EPI_MAX_PATH_POINTS);
     TEST_ASSERT_EQUAL_INT(2 * EPI_MAX_CHAINS, p.count);
     epi_polyline_free(&p);
     epi_chains_free(c, n);
     epi_edges_free(&e);
+}
+
+static EpiChain line_chain(int len, float y) {
+    EpiChain c = {malloc((size_t)len * sizeof(EpiVec2)), len};
+    for (int i = 0; i < len; ++i) {
+        c.pts[i] = (EpiVec2){(float)i, y};
+    }
+    return c;
+}
+
+void test_order_respects_point_budget(void) {
+    EpiChain c[3] = {line_chain(30, 0.0f), line_chain(100, 10.0f), line_chain(50, 20.0f)};
+    EpiPolyline p;
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_trace_order(c, 3, 160, &p));
+    TEST_ASSERT_EQUAL_INT(150, p.count); /* 100 + 50; the 30-point chain would exceed the budget */
+    epi_polyline_free(&p);
+    for (int i = 0; i < 3; ++i) {
+        free(c[i].pts);
+    }
+}
+
+void test_order_keeps_longest_even_over_budget(void) {
+    EpiChain c[2] = {line_chain(300, 0.0f), line_chain(20, 5.0f)};
+    EpiPolyline p;
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_trace_order(c, 2, 100, &p));
+    TEST_ASSERT_EQUAL_INT(300, p.count);
+    epi_polyline_free(&p);
+    free(c[0].pts);
+    free(c[1].pts);
 }

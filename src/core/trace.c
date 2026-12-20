@@ -129,7 +129,7 @@ static int cmp_index_thunk(const void *a, const void *b) {
     return cmp_index_by_len_desc(a, b, s_sort_chains);
 }
 
-EpiStatus epi_trace_order(EpiChain *chains, int n, EpiPolyline *out) {
+EpiStatus epi_trace_order(EpiChain *chains, int n, long max_points, EpiPolyline *out) {
     memset(out, 0, sizeof *out);
     if (!chains || n <= 0) {
         return EPI_ERR_NO_EDGES;
@@ -144,11 +144,21 @@ EpiStatus epi_trace_order(EpiChain *chains, int n, EpiPolyline *out) {
     s_sort_chains = chains;
     qsort(idx, (size_t)n, sizeof(int), cmp_index_thunk);
 
-    /* Keep the longest chains whose total fits the point budget. */
+    /* Keep the longest chains whose total fits the point budget; the longest is always kept
+     * (clipped to the hard cap in the pathological case of one enormous chain). */
+    const long cap = max_points < EPI_MAX_PATH_POINTS ? max_points : EPI_MAX_PATH_POINTS;
     int kept = 0;
     long total = 0;
-    while (kept < n && total + chains[idx[kept]].count <= EPI_MAX_PATH_POINTS) {
-        total += chains[idx[kept]].count;
+    while (kept < n) {
+        long c = chains[idx[kept]].count;
+        if (kept == 0 && c > EPI_MAX_PATH_POINTS) {
+            chains[idx[0]].count = EPI_MAX_PATH_POINTS;
+            c = EPI_MAX_PATH_POINTS;
+        }
+        if (kept > 0 && total + c > cap) {
+            break;
+        }
+        total += c;
         ++kept;
     }
     if (kept == 0 || total == 0) {

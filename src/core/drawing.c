@@ -44,7 +44,7 @@ EpiStatus epi_pipeline_run(const EpiGray *g, float detail, EpiDrawing *out) {
         return EPI_ERR_MEMORY;
     }
     EpiPolyline poly;
-    st = epi_trace_order(chains, n, &poly);
+    st = epi_trace_order(chains, n, epi_detail_point_budget(detail), &poly);
     epi_chains_free(chains, n);
     if (st != EPI_OK) {
         return st;

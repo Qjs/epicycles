@@ -16,9 +16,10 @@ typedef struct { EpiVec2 *pts; int count; unsigned char *pen_down; } EpiPolyline
  * Keeps the longest EPI_MAX_CHAINS. Returns count (>= 0), or -1 on out-of-memory. */
 int epi_trace_chains(const EpiEdgeMap *e, int min_len, EpiChain **out);
 /* Order chains into one tour: longest first, then nearest unused chain end (flipping as needed).
- * Jumps between chains are pen-up segments. Total points capped at EPI_MAX_PATH_POINTS
- * by dropping the shortest chains. EPI_ERR_NO_EDGES if n == 0. */
-EpiStatus epi_trace_order(EpiChain *chains, int n, EpiPolyline *out);
+ * Jumps between chains are pen-up segments. Keeps the longest chains while the total stays
+ * within max_points (and EPI_MAX_PATH_POINTS); the longest chain is always kept.
+ * EPI_ERR_NO_EDGES if n == 0. */
+EpiStatus epi_trace_order(EpiChain *chains, int n, long max_points, EpiPolyline *out);
 void epi_chains_free(EpiChain *c, int n);
 void epi_polyline_free(EpiPolyline *p);
 

@@ -15,6 +15,11 @@ int epi_detail_min_chain(float detail) {
     return n < 2 ? 2 : n;
 }
 
+long epi_detail_point_budget(float detail) {
+    const float d = detail < 0.0f ? 0.0f : (detail > 1.0f ? 1.0f : detail);
+    return lroundf(800.0f * expf(2.64f * d)); /* 800 at 0, ~3000 at 0.5, ~11000 at 1 */
+}
+
 static inline int clampi(int v, int lo, int hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }

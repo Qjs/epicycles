@@ -89,4 +89,7 @@ void test_detail_mappings_monotonic(void) {
     TEST_ASSERT_TRUE(epi_detail_threshold(0.3f) >= epi_detail_threshold(0.7f));
     TEST_ASSERT_TRUE(epi_detail_min_chain(0.0f) >= epi_detail_min_chain(1.0f));
     TEST_ASSERT_TRUE(epi_detail_min_chain(1.0f) >= 2);
+    TEST_ASSERT_TRUE(epi_detail_point_budget(0.0f) < epi_detail_point_budget(0.5f));
+    TEST_ASSERT_TRUE(epi_detail_point_budget(0.5f) < epi_detail_point_budget(1.0f));
+    TEST_ASSERT_TRUE(epi_detail_point_budget(0.0f) >= 200);
 }
