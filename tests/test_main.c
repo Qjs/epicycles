@@ -45,6 +45,17 @@ void test_share_keeps_255_longest_penups(void);
 void test_share_size(void);
 void test_share_rejects_garbage(void);
 void test_share_ignores_trailing_params(void);
+/* test_drawing.c */
+void test_pipeline_square_image(void);
+void test_pipeline_flat_image_no_edges(void);
+void test_pipeline_single_dot_no_edges(void);
+void test_demo_is_closed_and_nonempty(void);
+void test_pen_down_respects_ranges(void);
+void test_drawing_from_share_moves_arrays(void);
+/* test_controls.c */
+void test_circles_slider_roundtrip(void);
+void test_circles_clamp(void);
+void test_phase_wraps(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -89,5 +100,16 @@ int main(void) {
     RUN_TEST(test_share_size);
     RUN_TEST(test_share_rejects_garbage);
     RUN_TEST(test_share_ignores_trailing_params);
+    /* test_drawing.c */
+    RUN_TEST(test_pipeline_square_image);
+    RUN_TEST(test_pipeline_flat_image_no_edges);
+    RUN_TEST(test_pipeline_single_dot_no_edges);
+    RUN_TEST(test_demo_is_closed_and_nonempty);
+    RUN_TEST(test_pen_down_respects_ranges);
+    RUN_TEST(test_drawing_from_share_moves_arrays);
+    /* test_controls.c */
+    RUN_TEST(test_circles_slider_roundtrip);
+    RUN_TEST(test_circles_clamp);
+    RUN_TEST(test_phase_wraps);
     return UNITY_END();
 }

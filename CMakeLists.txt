@@ -24,6 +24,8 @@ add_library(epi_core STATIC
     src/core/path.c
     src/core/fourier.c
     src/core/share.c
+    src/core/drawing.c
+    src/core/controls.c
 )
 target_include_directories(epi_core PUBLIC src)
 target_include_directories(epi_core SYSTEM PRIVATE external/stb)
