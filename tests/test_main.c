@@ -17,6 +17,13 @@ void test_edges_square_outline(void);
 void test_edges_are_thin(void);
 void test_edges_more_detail_more_edges(void);
 void test_detail_mappings_monotonic(void);
+/* test_trace.c */
+void test_trace_square_is_one_chain(void);
+void test_trace_drops_short_chains(void);
+void test_trace_two_shapes_one_jump(void);
+void test_order_starts_with_longest(void);
+void test_order_flips_chain_for_nearest_end(void);
+void test_trace_caps_noise(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -33,5 +40,12 @@ int main(void) {
     RUN_TEST(test_edges_are_thin);
     RUN_TEST(test_edges_more_detail_more_edges);
     RUN_TEST(test_detail_mappings_monotonic);
+    /* trace */
+    RUN_TEST(test_trace_square_is_one_chain);
+    RUN_TEST(test_trace_drops_short_chains);
+    RUN_TEST(test_trace_two_shapes_one_jump);
+    RUN_TEST(test_order_starts_with_longest);
+    RUN_TEST(test_order_flips_chain_for_nearest_end);
+    RUN_TEST(test_trace_caps_noise);
     return UNITY_END();
 }
