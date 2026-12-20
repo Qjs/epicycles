@@ -2,15 +2,14 @@
 #include "app.h"
 
 #include <SDL3/SDL.h>
-#ifdef __EMSCRIPTEN__
-#include <GLES3/gl3.h>
-#else
-#include <SDL3/SDL_opengl.h>
-#endif
 
 #define CIMGUI_DEFINE_ENUMS_AND_STRUCTS
 #include "cimgui.h"
 #include "cimgui_impl.h"
+
+#include "core/drawing.h"
+#include "render/gl.h"
+#include "render/scene.h"
 
 #include <stdlib.h>
 
@@ -19,6 +18,9 @@ struct App {
     SDL_GLContext gl;
     bool copy_pending;
     bool running;
+    Scene *scene;
+    EpiDrawing demo;
+    Uint64 last;
 };
 
 App *app_create(int argc, char **argv) {
@@ -62,6 +64,13 @@ App *app_create(int argc, char **argv) {
     SDL_GL_MakeCurrent(a->window, a->gl);
     SDL_GL_SetSwapInterval(1);
 
+    if (!gl_load()) {
+        return NULL;
+    }
+    a->scene = scene_create();
+    epi_drawing_demo(&a->demo);
+    scene_set_drawing(a->scene, &a->demo);
+    a->last = SDL_GetTicksNS();
     igCreateContext(NULL);
     if (!ImGui_ImplSDL3_InitForOpenGL(a->window, a->gl) || !ImGui_ImplOpenGL3_Init(glsl)) {
         SDL_Log("cimgui backend init failed");
@@ -76,6 +85,11 @@ static void handle_event(App *a, const SDL_Event *e) {
     switch (e->type) {
     case SDL_EVENT_QUIT:
         a->running = false;
+        break;
+    case SDL_EVENT_KEY_DOWN:
+        if (e->key.key >= SDLK_1 && e->key.key <= SDLK_3) {
+            scene_set_style(a->scene, (EpiStyle)(e->key.key - SDLK_1));
+        }
         break;
     case SDL_EVENT_DROP_BEGIN:
         SDL_Log("probe: DROP_BEGIN");
@@ -112,7 +126,6 @@ bool app_frame(App *a) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     igNewFrame();
-    igShowDemoWindow(NULL);
     igBegin("Probe", NULL, 0);
     igText("Drop a file anywhere; watch the log.");
     if (igButton("Copy test", (ImVec2_c){0, 0})) {
@@ -123,9 +136,21 @@ bool app_frame(App *a) {
 
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(a->window, &w, &h);
-    glViewport(0, 0, w, h);
-    glClearColor(0.04f, 0.04f, 0.06f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
+    const Uint64 now = SDL_GetTicksNS();
+    const float dt = (float)((double)(now - a->last) / 1e9);
+    a->last = now;
+    {
+        static int lw, lh;
+        if (w != lw || h != lh) {
+            int ww, wh;
+            SDL_GetWindowSize(a->window, &ww, &wh);
+            SDL_Log("probe: pixels %dx%d window %dx%d density %.2f", w, h, ww, wh, (double)SDL_GetWindowPixelDensity(a->window));
+            lw = w, lh = h;
+        }
+    }
+    scene_resize(a->scene, w, h, SDL_GetWindowPixelDensity(a->window));
+    scene_update(a->scene, dt, 1.0f, true);
+    scene_render(a->scene);
     ImGui_ImplOpenGL3_RenderDrawData(igGetDrawData());
     SDL_GL_SwapWindow(a->window);
     return a->running;

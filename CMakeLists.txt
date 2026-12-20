@@ -77,6 +77,11 @@ target_link_libraries(epi_imgui PUBLIC epi_sdl)
 add_executable(epicycles
     src/main.c
     src/app.c
+    src/render/gl.c
+    src/render/batch.c
+    src/render/bloom.c
+    src/render/effects.c
+    src/render/scene.c
 )
 target_include_directories(epicycles PRIVATE src)
 target_link_libraries(epicycles PRIVATE epi_core epi_imgui epi_sdl m)
