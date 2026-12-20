@@ -105,7 +105,7 @@ if(EMSCRIPTEN)
         "-sALLOW_MEMORY_GROWTH=1"
         "-sSTACK_SIZE=1MB"
         "-sENVIRONMENT=web"
-        "-sEXPORTED_FUNCTIONS=_main,_malloc,_free,_epi_web_open_path"
+        "-sEXPORTED_FUNCTIONS=_main,_malloc,_free,_epi_web_open_path,_epi_web_open_failed"
         "-sEXPORTED_RUNTIME_METHODS=FS,ccall"
         "-sFETCH=1"
         "--shell-file=${EPI_SHELL}"

@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include "unity.h"
 
 #include "core/image.h"
@@ -6,6 +7,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
+#include <unistd.h>
 
 void test_image_rejects_garbage(void) {
     const char *junk = "not an image";
@@ -128,4 +130,36 @@ void test_fetch_size_ok(void) {
     TEST_ASSERT_TRUE(epi_fetch_size_ok(1));
     TEST_ASSERT_TRUE(epi_fetch_size_ok((size_t)64 * 1024 * 1024));
     TEST_ASSERT_FALSE(epi_fetch_size_ok((size_t)64 * 1024 * 1024 + 1));
+}
+
+void test_load_file_respects_byte_limit(void) {
+    int len = 0;
+    unsigned char *png = fx_png_solid(16, 16, 0, 0, 0, &len);
+    char path[] = "/tmp/epi_limit_XXXXXX";
+    const int fd = mkstemp(path);
+    TEST_ASSERT_TRUE(fd >= 0);
+    TEST_ASSERT_EQUAL_INT(len, (int)write(fd, png, (size_t)len));
+    close(fd);
+    EpiGray g;
+    TEST_ASSERT_EQUAL_INT(EPI_ERR_DECODE, epi_image_load_file_limit(path, 512, (size_t)len - 1, &g));
+    TEST_ASSERT_NULL(g.px);
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_image_load_file_limit(path, 512, (size_t)len, &g));
+    epi_gray_free(&g);
+    unlink(path);
+    free(png);
+}
+
+void test_fetch_too_big(void) {
+    TEST_ASSERT_FALSE(epi_fetch_too_big(0, 0));                       /* size unknown, nothing yet */
+    TEST_ASSERT_FALSE(epi_fetch_too_big(EPI_MAX_FETCH_BYTES, 1000));
+    TEST_ASSERT_TRUE(epi_fetch_too_big(EPI_MAX_FETCH_BYTES + 1, 0));  /* announced size too big */
+    TEST_ASSERT_TRUE(epi_fetch_too_big(0, EPI_MAX_FETCH_BYTES + 1));  /* streamed past the cap */
+}
+
+void test_load_error_messages(void) {
+    TEST_ASSERT_EQUAL_STRING("No edges found, try more Detail", epi_load_error_message(EPI_ERR_NO_EDGES, false));
+    TEST_ASSERT_EQUAL_STRING("Couldn't read that image", epi_load_error_message(EPI_ERR_DECODE, false));
+    /* A dragged link that loads but isn't an image: tell them what to do instead. */
+    TEST_ASSERT_EQUAL_STRING(EPI_MSG_BLOCKED_DRAG, epi_load_error_message(EPI_ERR_DECODE, true));
+    TEST_ASSERT_EQUAL_STRING("No edges found, try more Detail", epi_load_error_message(EPI_ERR_NO_EDGES, true));
 }

@@ -98,7 +98,7 @@ EpiStatus epi_image_from_memory(const unsigned char *bytes, size_t len, int max_
     return EPI_OK;
 }
 
-EpiStatus epi_image_load_file(const char *path, int max_side, EpiGray *out) {
+EpiStatus epi_image_load_file_limit(const char *path, int max_side, size_t max_bytes, EpiGray *out) {
     gray_zero(out);
     FILE *f = path ? fopen(path, "rb") : NULL;
     if (!f) {
@@ -119,6 +119,11 @@ EpiStatus epi_image_load_file(const char *path, int max_side, EpiGray *out) {
         }
         const size_t got = fread(buf + len, 1, cap - len, f);
         len += got;
+        if (len > max_bytes) { /* too big to be worth decoding: stop reading */
+            free(buf);
+            fclose(f);
+            return EPI_ERR_DECODE;
+        }
         if (got == 0) {
             break;
         }
@@ -134,6 +139,10 @@ void epi_gray_free(EpiGray *g) {
         free(g->px);
         gray_zero(g);
     }
+}
+
+EpiStatus epi_image_load_file(const char *path, int max_side, EpiGray *out) {
+    return epi_image_load_file_limit(path, max_side, EPI_MAX_FETCH_BYTES, out);
 }
 
 bool epi_drop_path_is_temp(const char *path) {
@@ -174,4 +183,15 @@ bool epi_url_is_fetchable(const char *s) {
 
 bool epi_fetch_size_ok(size_t n) {
     return n > 0 && n <= EPI_MAX_FETCH_BYTES;
+}
+
+bool epi_fetch_too_big(unsigned long long total, unsigned long long received) {
+    return total > EPI_MAX_FETCH_BYTES || received > EPI_MAX_FETCH_BYTES;
+}
+
+const char *epi_load_error_message(EpiStatus st, bool from_url) {
+    if (st == EPI_ERR_NO_EDGES) {
+        return "No edges found, try more Detail";
+    }
+    return from_url ? EPI_MSG_BLOCKED_DRAG : "Couldn't read that image";
 }

@@ -27,3 +27,12 @@ void test_phase_wraps(void) {
     const float t = epi_phase_advance(0.1f, 1.0f, 10.0f, -1.0f);
     TEST_ASSERT_TRUE(t >= 0.0f && t < 1.0f);
 }
+
+void test_load_generation_discards_stale(void) {
+    EpiLoadGen g = {0};
+    const unsigned first = epi_load_next(&g);
+    TEST_ASSERT_TRUE(epi_load_current(&g, first));
+    const unsigned second = epi_load_next(&g);
+    TEST_ASSERT_FALSE(epi_load_current(&g, first));
+    TEST_ASSERT_TRUE(epi_load_current(&g, second));
+}

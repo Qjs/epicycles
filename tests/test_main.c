@@ -71,6 +71,11 @@ void test_stroke_sparse_flick_finite(void);
 /* loading guards */
 void test_url_is_fetchable(void);
 void test_fetch_size_ok(void);
+/* review fixes 2 */
+void test_load_file_respects_byte_limit(void);
+void test_fetch_too_big(void);
+void test_load_error_messages(void);
+void test_load_generation_discards_stale(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -138,5 +143,9 @@ int main(void) {
     RUN_TEST(test_stroke_sparse_flick_finite);
     RUN_TEST(test_url_is_fetchable);
     RUN_TEST(test_fetch_size_ok);
+    RUN_TEST(test_load_file_respects_byte_limit);
+    RUN_TEST(test_fetch_too_big);
+    RUN_TEST(test_load_error_messages);
+    RUN_TEST(test_load_generation_discards_stale);
     return UNITY_END();
 }

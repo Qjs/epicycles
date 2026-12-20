@@ -12,4 +12,10 @@ float epi_slider_from_circles(int n);          /* log2(n) / 10 */
 int epi_circles_clamp(int requested, int available); /* min(requested, available), >= 0 */
 float epi_phase_advance(float t, float dt, float loop_seconds, float speed); /* wraps to [0,1) */
 
+#include <stdbool.h>
+/* Generation counter: a slow load (a download) only lands if nothing newer started since. */
+typedef struct { unsigned gen; } EpiLoadGen;
+unsigned epi_load_next(EpiLoadGen *g);
+bool epi_load_current(const EpiLoadGen *g, unsigned id);
+
 #endif

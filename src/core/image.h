@@ -18,6 +18,13 @@ bool epi_url_is_fetchable(const char *s);
 #define EPI_MAX_FETCH_BYTES ((size_t)64 * 1024 * 1024)
 /* Pasted or fetched image bytes we are willing to decode: 1..EPI_MAX_FETCH_BYTES. */
 bool epi_fetch_size_ok(size_t n);
+/* Abort a download whose announced total (0 = unknown) or received byte count passes the cap. */
+bool epi_fetch_too_big(unsigned long long total, unsigned long long received);
+/* Like epi_image_load_file, but EPI_ERR_DECODE without reading on if the file exceeds max_bytes. */
+EpiStatus epi_image_load_file_limit(const char *path, int max_side, size_t max_bytes, EpiGray *out);
+#define EPI_MSG_BLOCKED_DRAG "That site won't share the image. Right-click it, Copy image, then press Ctrl+V here."
+/* Toast text for a failed load; from_url: the bytes came from a dragged link. */
+const char *epi_load_error_message(EpiStatus st, bool from_url);
 void epi_gray_free(EpiGray *g);
 
 #endif

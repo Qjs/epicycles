@@ -41,13 +41,21 @@ struct App {
     float hash_poll;
     EpiVec2 *stroke;       /* free-draw points, window pixels */
     int stroke_n, stroke_cap;
+    EpiLoadGen load_gen;   /* bumped by anything that replaces what is shown; stale downloads are dropped */
+    bool fetch_pending;    /* a dragged link is downloading */
+    bool job_from_url;     /* the JOB_BYTES job came from a dragged link */
 };
 
 static App *s_app;           /* for callbacks from the page and from async fetches/dialogs */
 static Uint32 s_open_event;  /* SDL user event: data1 = SDL_strdup'd path chosen in the native dialog */
 
-static const char *const BLOCKED_DRAG =
-    "That site won't share the image. Right-click it, Copy image, then press Ctrl+V here.";
+static const char *const BLOCKED_DRAG = EPI_MSG_BLOCKED_DRAG;
+
+/* Something new is about to be shown: any download still running no longer matters. */
+static void supersede(App *a) {
+    epi_load_next(&a->load_gen);
+    a->fetch_pending = false;
+}
 
 static void show_drawing(App *a, EpiDrawing *d, bool from_link) {
     epi_drawing_free(&a->drawing);
@@ -82,6 +90,7 @@ static void end_draw_mode(App *a) {
 
 static void begin_draw_mode(App *a) {
     end_draw_mode(a);
+    supersede(a);
     a->ui.drawing_mode = true;
     a->ui.show_help = false;
     scene_set_sketch(a->scene, true, a->stroke, 0);
@@ -158,6 +167,7 @@ static bool load_link(App *a, const char *payload) {
         return false;
     }
     end_draw_mode(a);
+    supersede(a);
     epi_gray_free(&a->image);
     show_drawing(a, &d, true);
     a->ui.circles = a->ui.circles_max; /* a link shows exactly what was shared */
@@ -215,8 +225,8 @@ static void copy_link(App *a) {
     SDL_free(url);
 }
 
-static void toast_status(EpiStatus st) {
-    ui_toast(st == EPI_ERR_NO_EDGES ? "No edges found, try more Detail" : "Couldn't read that image");
+static void toast_status(EpiStatus st, bool from_url) {
+    ui_toast(epi_load_error_message(st, from_url));
 }
 
 static void run_job(App *a) {
@@ -247,7 +257,7 @@ static void run_job(App *a) {
             }
         }
         if (st != EPI_OK) {
-            toast_status(st);
+            toast_status(st, a->job == JOB_BYTES && a->job_from_url);
         }
     } else if (a->job == JOB_RETRACE && a->image.px) {
         EpiDrawing d;
@@ -258,15 +268,19 @@ static void run_job(App *a) {
             a->ui.circles = keep;
             scene_set_circles(a->scene, keep);
         } else {
-            toast_status(st);
+            toast_status(st, false);
         }
     }
     a->job = JOB_NONE;
-    a->ui.busy = false;
+    a->job_from_url = false;
 }
 
 static void start_job(App *a, JobKind kind, const char *path) {
     end_draw_mode(a);
+    if (kind != JOB_RETRACE) {
+        supersede(a);
+    }
+    a->job_from_url = false;
     if (a->job_path) { /* a newer drop replaces one that has not run yet */
         drop_cleanup(a->job_path);
         SDL_free(a->job_path);
@@ -278,7 +292,6 @@ static void start_job(App *a, JobKind kind, const char *path) {
     a->job = kind;
     a->job_path = path ? SDL_strdup(path) : NULL;
     a->job_wait = 2;
-    a->ui.busy = true;
 }
 
 /* Takes ownership of bytes (SDL_malloc'd). */
@@ -301,18 +314,47 @@ EMSCRIPTEN_KEEPALIVE void epi_web_open_path(const char *path) {
     }
 }
 
+typedef struct {
+    unsigned id;  /* load generation when the download started */
+    bool closing; /* we are aborting it ourselves: ignore the onerror that close() fires */
+} FetchCtx;
+
+static void fetch_failed(FetchCtx *c, const char *msg) {
+    if (s_app && epi_load_current(&s_app->load_gen, c->id)) {
+        s_app->fetch_pending = false;
+        ui_toast(msg);
+    }
+}
+
+static void fetch_progress(emscripten_fetch_t *f) {
+    FetchCtx *c = f->userData;
+    if (!c->closing && epi_fetch_too_big(f->totalBytes, f->dataOffset + f->numBytes)) {
+        fetch_failed(c, "Couldn't read that image");
+        c->closing = true;
+        emscripten_fetch_close(f); /* aborts the download; calls fetch_done synchronously */
+        free(c);
+    }
+}
+
 static void fetch_done(emscripten_fetch_t *f) {
+    FetchCtx *c = f->userData;
+    if (c->closing) {
+        return; /* fetch_progress is closing it */
+    }
     const bool ok = f->status == 200 && epi_fetch_size_ok((size_t)f->numBytes);
-    if (s_app && ok) {
+    if (!ok) {
+        fetch_failed(c, BLOCKED_DRAG);
+    } else if (s_app && epi_load_current(&s_app->load_gen, c->id)) {
         unsigned char *copy = SDL_malloc((size_t)f->numBytes);
         if (copy) {
             memcpy(copy, f->data, (size_t)f->numBytes);
             start_bytes_job(s_app, copy, (size_t)f->numBytes);
+            s_app->job_from_url = true;
+        } else {
+            fetch_failed(c, "Couldn't read that image");
         }
-    } else if (s_app) {
-        s_app->ui.busy = s_app->job != JOB_NONE;
-        ui_toast(BLOCKED_DRAG);
     }
+    free(c);
     emscripten_fetch_close(f);
 }
 
@@ -321,21 +363,36 @@ static void fetch_url(App *a, const char *url) {
         ++url;
     }
     char *u = SDL_strdup(url);
-    if (!u) {
+    FetchCtx *c = malloc(sizeof *c);
+    if (!u || !c) {
+        SDL_free(u);
+        free(c);
         return;
     }
     for (size_t n = strlen(u); n > 0 && SDL_isspace((unsigned char)u[n - 1]); --n) {
         u[n - 1] = '\0';
     }
+    end_draw_mode(a);
+    supersede(a);
+    c->id = a->load_gen.gen;
+    c->closing = false;
+    a->fetch_pending = true; /* "Tracing..." while it downloads */
     emscripten_fetch_attr_t attr;
     emscripten_fetch_attr_init(&attr);
     strcpy(attr.requestMethod, "GET");
     attr.attributes = EMSCRIPTEN_FETCH_LOAD_TO_MEMORY;
+    attr.timeoutMSecs = 20000;
+    attr.userData = c;
     attr.onsuccess = fetch_done;
     attr.onerror = fetch_done;
-    a->ui.busy = true; /* "Tracing..." while it downloads */
+    attr.onprogress = fetch_progress;
     emscripten_fetch(&attr, u);
     SDL_free(u);
+}
+
+/* Called by the page when a picked or pasted file is too big or can't be read. */
+EMSCRIPTEN_KEEPALIVE void epi_web_open_failed(void) {
+    ui_toast("Couldn't read that image");
 }
 #else
 static void SDLCALL dialog_done(void *userdata, const char *const *files, int filter) {
@@ -487,6 +544,14 @@ static void handle_event(App *a, const SDL_Event *e) {
     case SDL_EVENT_MOUSE_MOTION:
         if (a->ui.sketching) {
             stroke_add(a, e->motion.x, e->motion.y);
+            if (!(e->motion.state & SDL_BUTTON_LMASK)) {
+                finish_stroke(a); /* the release happened where we could not see it */
+            }
+        }
+        break;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+        if (a->ui.sketching) {
+            finish_stroke(a);
         }
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
@@ -532,6 +597,7 @@ bool app_frame(App *a) {
     if (a->job != JOB_NONE && --a->job_wait < 0) {
         run_job(a);
     }
+    a->ui.busy = a->job != JOB_NONE || a->fetch_pending;
     a->ui.drop_hover += (a->drop_target - a->ui.drop_hover) * SDL_min(1.0f, dt * 10.0f);
 
     const UiActions act = ui_frame(&a->ui);

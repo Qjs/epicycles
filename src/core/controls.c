@@ -32,3 +32,11 @@ float epi_phase_advance(float t, float dt, float loop_seconds, float speed) {
     }
     return r >= 1.0f ? 0.0f : r;
 }
+
+unsigned epi_load_next(EpiLoadGen *g) {
+    return ++g->gen;
+}
+
+bool epi_load_current(const EpiLoadGen *g, unsigned id) {
+    return g->gen == id;
+}

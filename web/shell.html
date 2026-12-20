@@ -27,14 +27,19 @@
   <script type="text/javascript">
     // The only page script: SDL's web port has no file dialog and no image paste, so these two
     // listeners copy the chosen or pasted image into the in-memory file system and hand its path to C.
-    var epiCount = 0;
+    var epiCount = 0, EPI_MAX_BYTES = 64 * 1024 * 1024; // same cap as EPI_MAX_FETCH_BYTES
     async function epiOpen(file, kind, name) {
       if (!file || !Module.FS) return;
-      var dir = '/tmp/filedrop/' + kind + '-' + (epiCount++);
-      Module.FS.mkdirTree(dir);
-      var path = dir + '/' + (name || file.name || 'image').replace(/[\/]/g, '_');
-      Module.FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
-      Module.ccall('epi_web_open_path', null, ['string'], [path]);
+      try {
+        if (file.size > EPI_MAX_BYTES) throw new Error('too big');
+        var dir = '/tmp/filedrop/' + kind + '-' + (epiCount++);
+        Module.FS.mkdirTree(dir);
+        var path = dir + '/' + (name || file.name || 'image').replace(/[\/]/g, '_');
+        Module.FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
+        Module.ccall('epi_web_open_path', null, ['string'], [path]);
+      } catch (e) {
+        Module.ccall('epi_web_open_failed', null, [], []);
+      }
     }
     document.getElementById('epi-file').addEventListener('change', function (e) {
       epiOpen(e.target.files[0], 'pick');
