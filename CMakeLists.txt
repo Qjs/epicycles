@@ -74,6 +74,10 @@ target_compile_definitions(epi_imgui PRIVATE "IMGUI_IMPL_API=extern \"C\"")
 target_link_libraries(epi_imgui PUBLIC epi_sdl)
 
 # ---- app -------------------------------------------------------------------
+set(EPI_FONTS_C ${CMAKE_CURRENT_BINARY_DIR}/generated)
+epi_embed_file(${IMGUI_DIR}/misc/fonts/Karla-Regular.ttf epi_font_body ${EPI_FONTS_C}/font_body.c)
+epi_embed_file(${IMGUI_DIR}/misc/fonts/Roboto-Medium.ttf epi_font_title ${EPI_FONTS_C}/font_title.c)
+
 add_executable(epicycles
     src/main.c
     src/app.c
@@ -82,6 +86,10 @@ add_executable(epicycles
     src/render/bloom.c
     src/render/effects.c
     src/render/scene.c
+    src/ui/ui.c
+    src/ui/theme.c
+    ${EPI_FONTS_C}/font_body.c
+    ${EPI_FONTS_C}/font_title.c
 )
 target_include_directories(epicycles PRIVATE src)
 target_link_libraries(epicycles PRIVATE epi_core epi_imgui epi_sdl m)
