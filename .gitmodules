@@ -1,0 +1,9 @@
+[submodule "external/cimgui"]
+	path = external/cimgui
+	url = https://github.com/cimgui/cimgui.git
+[submodule "external/Unity"]
+	path = external/Unity
+	url = https://github.com/ThrowTheSwitch/Unity.git
+[submodule "external/stb"]
+	path = external/stb
+	url = https://github.com/nothings/stb.git
