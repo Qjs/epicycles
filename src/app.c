@@ -12,11 +12,15 @@
 #include "ui/ui.h"
 
 #include <SDL3/SDL.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#include <emscripten/fetch.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-typedef enum { JOB_NONE, JOB_DROP, JOB_RETRACE } JobKind;
+typedef enum { JOB_NONE, JOB_DROP, JOB_BYTES, JOB_RETRACE } JobKind;
 
 struct App {
     SDL_Window *window;
@@ -28,6 +32,8 @@ struct App {
     float drop_target;
     JobKind job;
     char *job_path;     /* dropped file, removed after decoding */
+    unsigned char *job_bytes; /* pasted or fetched image (JOB_BYTES), owned */
+    size_t job_len;
     int job_wait;       /* frames to show "Tracing..." before the work runs */
     Uint64 last;
     bool running;
@@ -36,6 +42,12 @@ struct App {
     EpiVec2 *stroke;       /* free-draw points, window pixels */
     int stroke_n, stroke_cap;
 };
+
+static App *s_app;           /* for callbacks from the page and from async fetches/dialogs */
+static Uint32 s_open_event;  /* SDL user event: data1 = SDL_strdup'd path chosen in the native dialog */
+
+static const char *const BLOCKED_DRAG =
+    "That site won't share the image. Right-click it, Copy image, then press Ctrl+V here.";
 
 static void show_drawing(App *a, EpiDrawing *d, bool from_link) {
     epi_drawing_free(&a->drawing);
@@ -208,12 +220,20 @@ static void toast_status(EpiStatus st) {
 }
 
 static void run_job(App *a) {
-    if (a->job == JOB_DROP) {
+    if (a->job == JOB_DROP || a->job == JOB_BYTES) {
         EpiGray g;
-        EpiStatus st = epi_image_load_file(a->job_path, EPI_MAX_IMAGE_SIDE, &g);
-        drop_cleanup(a->job_path);
-        SDL_free(a->job_path);
-        a->job_path = NULL;
+        EpiStatus st;
+        if (a->job == JOB_DROP) {
+            st = epi_image_load_file(a->job_path, EPI_MAX_IMAGE_SIDE, &g);
+            drop_cleanup(a->job_path);
+            SDL_free(a->job_path);
+            a->job_path = NULL;
+        } else {
+            st = epi_image_from_memory(a->job_bytes, a->job_len, EPI_MAX_IMAGE_SIDE, &g);
+            SDL_free(a->job_bytes);
+            a->job_bytes = NULL;
+            a->job_len = 0;
+        }
         if (st == EPI_OK) {
             EpiDrawing d;
             st = epi_pipeline_run(&g, a->ui.detail, &d);
@@ -252,10 +272,125 @@ static void start_job(App *a, JobKind kind, const char *path) {
         SDL_free(a->job_path);
         a->job_path = NULL;
     }
+    SDL_free(a->job_bytes);
+    a->job_bytes = NULL;
+    a->job_len = 0;
     a->job = kind;
     a->job_path = path ? SDL_strdup(path) : NULL;
     a->job_wait = 2;
     a->ui.busy = true;
+}
+
+/* Takes ownership of bytes (SDL_malloc'd). */
+static void start_bytes_job(App *a, unsigned char *bytes, size_t len) {
+    if (!epi_fetch_size_ok(len)) {
+        SDL_free(bytes);
+        ui_toast("Couldn't read that image");
+        return;
+    }
+    start_job(a, JOB_BYTES, NULL);
+    a->job_bytes = bytes;
+    a->job_len = len;
+}
+
+#ifdef __EMSCRIPTEN__
+/* Called by the page after it copies a picked or pasted image into the file system. */
+EMSCRIPTEN_KEEPALIVE void epi_web_open_path(const char *path) {
+    if (s_app && path) {
+        start_job(s_app, JOB_DROP, path);
+    }
+}
+
+static void fetch_done(emscripten_fetch_t *f) {
+    const bool ok = f->status == 200 && epi_fetch_size_ok((size_t)f->numBytes);
+    if (s_app && ok) {
+        unsigned char *copy = SDL_malloc((size_t)f->numBytes);
+        if (copy) {
+            memcpy(copy, f->data, (size_t)f->numBytes);
+            start_bytes_job(s_app, copy, (size_t)f->numBytes);
+        }
+    } else if (s_app) {
+        s_app->ui.busy = s_app->job != JOB_NONE;
+        ui_toast(BLOCKED_DRAG);
+    }
+    emscripten_fetch_close(f);
+}
+
+static void fetch_url(App *a, const char *url) {
+    while (*url == ' ' || *url == '\t' || *url == '\n' || *url == '\r') {
+        ++url;
+    }
+    char *u = SDL_strdup(url);
+    if (!u) {
+        return;
+    }
+    for (size_t n = strlen(u); n > 0 && SDL_isspace((unsigned char)u[n - 1]); --n) {
+        u[n - 1] = '\0';
+    }
+    emscripten_fetch_attr_t attr;
+    emscripten_fetch_attr_init(&attr);
+    strcpy(attr.requestMethod, "GET");
+    attr.attributes = EMSCRIPTEN_FETCH_LOAD_TO_MEMORY;
+    attr.onsuccess = fetch_done;
+    attr.onerror = fetch_done;
+    a->ui.busy = true; /* "Tracing..." while it downloads */
+    emscripten_fetch(&attr, u);
+    SDL_free(u);
+}
+#else
+static void SDLCALL dialog_done(void *userdata, const char *const *files, int filter) {
+    (void)userdata;
+    (void)filter;
+    if (files && files[0]) { /* may run on another thread: hand the path to the main loop */
+        SDL_Event e;
+        SDL_zero(e);
+        e.type = s_open_event;
+        e.user.data1 = SDL_strdup(files[0]);
+        if (!e.user.data1 || !SDL_PushEvent(&e)) {
+            SDL_free(e.user.data1);
+        }
+    }
+}
+#endif
+
+static void open_image(App *a) {
+#ifdef __EMSCRIPTEN__
+    (void)a;
+    web_open_file_picker();
+#else
+    static const SDL_DialogFileFilter filters[] = {{"Images", "png;jpg;jpeg;gif;bmp"}};
+    SDL_ShowOpenFileDialog(dialog_done, NULL, a->window, filters, 1, NULL, false);
+#endif
+}
+
+static void paste_image(App *a) {
+#ifdef __EMSCRIPTEN__
+    (void)a; /* the page's paste listener handles it */
+#else
+    static const char *const mimes[] = {"image/png", "image/jpeg", "image/bmp", "image/gif"};
+    for (size_t i = 0; i < SDL_arraysize(mimes); ++i) {
+        if (SDL_HasClipboardData(mimes[i])) {
+            size_t len = 0;
+            void *bytes = SDL_GetClipboardData(mimes[i], &len);
+            if (bytes) {
+                start_bytes_job(a, bytes, len);
+            }
+            return;
+        }
+    }
+#endif
+}
+
+static void drop_text(App *a, const char *text) {
+    if (!epi_url_is_fetchable(text)) {
+        return;
+    }
+#ifdef __EMSCRIPTEN__
+    fetch_url(a, text);
+#else
+    (void)a;
+    ui_toast(BLOCKED_DRAG);
+#endif
 }
 
 App *app_create(int argc, char **argv) {
@@ -303,6 +438,8 @@ App *app_create(int argc, char **argv) {
                       .speed = 1.0f,
                       .playing = true,
                       .show_ui = true};
+    s_app = a;
+    s_open_event = SDL_RegisterEvents(1);
     show_demo(a);
     check_hash(a, true);
     a->last = SDL_GetTicksNS();
@@ -332,7 +469,13 @@ static void handle_event(App *a, const SDL_Event *e) {
             }
         } else if (e->key.key == SDLK_ESCAPE && a->ui.drawing_mode) {
             end_draw_mode(a);
+        } else if (e->key.key == SDLK_V && (e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI))) {
+            paste_image(a);
         }
+        break;
+    case SDL_EVENT_DROP_TEXT:
+        a->drop_target = 0.0f;
+        drop_text(a, e->drop.data);
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (a->ui.drawing_mode && !ui_took && e->button.button == SDL_BUTTON_LEFT) {
@@ -366,6 +509,12 @@ static void handle_event(App *a, const SDL_Event *e) {
         }
         break;
     default:
+        if (s_open_event != 0 && e->type == s_open_event) {
+            if (e->user.data1) {
+                start_job(a, JOB_DROP, e->user.data1); /* a native path: drop_cleanup never deletes it */
+            }
+            SDL_free(e->user.data1);
+        }
         break;
     }
 }
@@ -391,6 +540,9 @@ bool app_frame(App *a) {
     }
     if (act.copy_link) {
         copy_link(a);
+    }
+    if (act.open_pressed) {
+        open_image(a);
     }
     if (act.draw_pressed) {
         if (a->ui.drawing_mode) {
@@ -428,7 +580,9 @@ void app_destroy(App *a) {
     epi_drawing_free(&a->drawing);
     epi_gray_free(&a->image);
     SDL_free(a->job_path);
+    SDL_free(a->job_bytes);
     free(a->stroke);
+    s_app = NULL;
     SDL_GL_DestroyContext(a->gl);
     SDL_DestroyWindow(a->window);
     free(a);

@@ -68,6 +68,9 @@ void test_stroke_open_has_one_penup(void);
 void test_stroke_too_short_rejected(void);
 void test_stroke_identical_points_rejected(void);
 void test_stroke_sparse_flick_finite(void);
+/* loading guards */
+void test_url_is_fetchable(void);
+void test_fetch_size_ok(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -133,5 +136,7 @@ int main(void) {
     RUN_TEST(test_stroke_too_short_rejected);
     RUN_TEST(test_stroke_identical_points_rejected);
     RUN_TEST(test_stroke_sparse_flick_finite);
+    RUN_TEST(test_url_is_fetchable);
+    RUN_TEST(test_fetch_size_ok);
     return UNITY_END();
 }

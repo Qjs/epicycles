@@ -313,6 +313,8 @@ static void overlays(const UiState *st) {
         overlay_text(dl, s_title, PROMPT_SIZE, cx, y, "Drop an image anywhere", rgba_u32(accent, a));
         overlay_text(dl, s_body, BODY_SIZE, cx, y + PROMPT_SIZE + 6.0f,
                      "PNG, JPEG, GIF or BMP. It never leaves your browser.", rgba_u32(text, 0.55f * a + 0.2f));
+        overlay_text(dl, s_body, BODY_SIZE, cx, y + PROMPT_SIZE + BODY_SIZE + 12.0f,
+                     "Or press Ctrl+V to paste, or click Open image.", rgba_u32(text, 0.55f * a + 0.2f));
     }
 
     const double age = now - s_toast_at;

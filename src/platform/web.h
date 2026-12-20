@@ -12,5 +12,7 @@ bool web_read_hash(char *buf, size_t cap);    /* without '#'; false if empty or 
 bool web_page_base(char *buf, size_t cap);    /* origin + pathname; natively "epicycles:" */
 void web_set_hash(const char *payload);       /* history.replaceState(null, '', '#' + payload) */
 bool web_copy_text(const char *text);         /* SDL_SetClipboardText; natively also prints */
+/* Web: click the page's hidden file input (the click must follow a user gesture). Native: no-op. */
+void web_open_file_picker(void);
 
 #endif

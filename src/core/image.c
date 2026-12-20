@@ -2,6 +2,7 @@
 
 #include "stb_image.h"
 
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -139,4 +140,38 @@ bool epi_drop_path_is_temp(const char *path) {
     static const char prefix[] = "/tmp/filedrop/";
     return path && strncmp(path, prefix, sizeof prefix - 1) == 0 && path[sizeof prefix - 1] != '\0' &&
            !strstr(path, "..");
+}
+
+static bool has_prefix_nocase(const char *s, const char *prefix) {
+    for (; *prefix; ++s, ++prefix) {
+        if (tolower((unsigned char)*s) != *prefix) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool epi_url_is_fetchable(const char *s) {
+    if (!s) {
+        return false;
+    }
+    while (isspace((unsigned char)*s)) {
+        ++s;
+    }
+    if (!has_prefix_nocase(s, "http://") && !has_prefix_nocase(s, "https://") && !has_prefix_nocase(s, "data:image/")) {
+        return false;
+    }
+    /* One URL only: whitespace is allowed only as trailing padding. */
+    const char *ws = s;
+    while (*ws && !isspace((unsigned char)*ws)) {
+        ++ws;
+    }
+    while (isspace((unsigned char)*ws)) {
+        ++ws;
+    }
+    return *ws == '\0';
+}
+
+bool epi_fetch_size_ok(size_t n) {
+    return n > 0 && n <= EPI_MAX_FETCH_BYTES;
 }

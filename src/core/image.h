@@ -12,6 +12,12 @@ EpiStatus epi_image_load_file(const char *path, int max_side, EpiGray *out);
 /* True only for SDL's web drop copies (/tmp/filedrop/...), which the app may delete after decoding.
  * A native drop is the user's own file and must never be removed. */
 bool epi_drop_path_is_temp(const char *path);
+/* A dropped string worth fetching as an image: exactly one http(s) URL or a data:image/ URL
+ * (scheme case-insensitive, surrounding whitespace allowed). */
+bool epi_url_is_fetchable(const char *s);
+#define EPI_MAX_FETCH_BYTES ((size_t)64 * 1024 * 1024)
+/* Pasted or fetched image bytes we are willing to decode: 1..EPI_MAX_FETCH_BYTES. */
+bool epi_fetch_size_ok(size_t n);
 void epi_gray_free(EpiGray *g);
 
 #endif

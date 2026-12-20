@@ -109,3 +109,23 @@ void test_drop_temp_path_only_under_filedrop(void) {
     TEST_ASSERT_FALSE(epi_drop_path_is_temp("/tmp/filedrop/../etc/x"));
     TEST_ASSERT_FALSE(epi_drop_path_is_temp(NULL));
 }
+
+void test_url_is_fetchable(void) {
+    TEST_ASSERT_TRUE(epi_url_is_fetchable("https://x/a.png"));
+    TEST_ASSERT_TRUE(epi_url_is_fetchable(" http://x/a.jpg\n"));
+    TEST_ASSERT_TRUE(epi_url_is_fetchable("HTTPS://X/A.PNG"));
+    TEST_ASSERT_TRUE(epi_url_is_fetchable("data:image/png;base64,AAAA"));
+    TEST_ASSERT_FALSE(epi_url_is_fetchable("hello"));
+    TEST_ASSERT_FALSE(epi_url_is_fetchable("javascript:alert(1)"));
+    TEST_ASSERT_FALSE(epi_url_is_fetchable("data:text/html,x"));
+    TEST_ASSERT_FALSE(epi_url_is_fetchable(""));
+    TEST_ASSERT_FALSE(epi_url_is_fetchable(NULL));
+    TEST_ASSERT_FALSE(epi_url_is_fetchable("https://a.png\nhttps://b.png")); /* one URL only */
+}
+
+void test_fetch_size_ok(void) {
+    TEST_ASSERT_FALSE(epi_fetch_size_ok(0));
+    TEST_ASSERT_TRUE(epi_fetch_size_ok(1));
+    TEST_ASSERT_TRUE(epi_fetch_size_ok((size_t)64 * 1024 * 1024));
+    TEST_ASSERT_FALSE(epi_fetch_size_ok((size_t)64 * 1024 * 1024 + 1));
+}

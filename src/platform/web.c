@@ -84,6 +84,12 @@ void web_set_hash(const char *payload) {
 }
 #endif
 
+void web_open_file_picker(void) {
+#ifdef __EMSCRIPTEN__
+    emscripten_run_script("document.getElementById('epi-file').click()");
+#endif
+}
+
 bool web_copy_text(const char *text) {
 #ifndef __EMSCRIPTEN__
     printf("%s\n", text);
