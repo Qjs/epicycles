@@ -25,8 +25,8 @@
     };
   </script>
   <script type="text/javascript">
-    // The only page script: SDL's web port has no file dialog and no image paste, so these two
-    // listeners copy the chosen or pasted image into the in-memory file system and hand its path to C.
+    // The only page script. SDL's web port has no file dialog, image paste or real clipboard, so
+    // these hand chosen or pasted images to C (via the in-memory file system) and copy links out.
     var epiCount = 0, EPI_MAX_BYTES = 64 * 1024 * 1024; // same cap as EPI_MAX_FETCH_BYTES
     async function epiOpen(file, kind, name) {
       if (!file || !Module.FS) return;
@@ -39,6 +39,42 @@
         Module.ccall('epi_web_open_path', null, ['string'], [path]);
       } catch (e) {
         Module.ccall('epi_web_open_failed', null, [], []);
+      }
+    }
+    // Copy link. SDL 3.2's web port never reaches the real clipboard, so C calls this with the
+    // link's address in memory. Phones get the share sheet; everything else the clipboard.
+    function epiCopy(ptr) {
+      var t = Module.UTF8ToString(ptr);
+      var done = function (r) { Module.ccall('epi_web_copy_done', null, ['number'], [r]); };
+      var legacy = function () {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = t;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, t.length);
+          var ok = document.execCommand('copy');
+          ta.remove();
+          done(ok ? 1 : 0);
+        } catch (e) { done(0); }
+      };
+      var copy = function () {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(t).then(function () { done(1); }, legacy);
+        } else {
+          legacy();
+        }
+      };
+      var phone = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      if (phone && navigator.share) {
+        navigator.share({ title: 'Epicycles', url: t }).then(function () { done(2); }, function (e) {
+          if (e && e.name === 'AbortError') done(3); else copy();
+        });
+      } else {
+        copy();
       }
     }
     document.getElementById('epi-file').addEventListener('change', function (e) {

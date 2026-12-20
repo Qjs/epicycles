@@ -1,6 +1,7 @@
 #include "platform/web.h"
 
 #include <SDL3/SDL.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -90,10 +91,17 @@ void web_open_file_picker(void) {
 #endif
 }
 
-bool web_copy_text(const char *text) {
-#ifndef __EMSCRIPTEN__
+WebCopyResult web_copy_text(const char *text) {
+#ifdef __EMSCRIPTEN__
+    /* SDL 3.2's web port keeps clipboard text in its own memory only, so talk to the browser directly. */
+    /* The page's epiCopy() reads the string straight from the heap, so nothing needs escaping. */
+    char js[64];
+    snprintf(js, sizeof js, "epiCopy(%lu)", (unsigned long)(uintptr_t)text);
+    emscripten_run_script(js);
+    return WEB_COPY_PENDING;
+#else
     printf("%s\n", text);
     fflush(stdout);
+    return SDL_SetClipboardText(text) ? WEB_COPY_COPIED : WEB_COPY_FAILED;
 #endif
-    return SDL_SetClipboardText(text);
 }

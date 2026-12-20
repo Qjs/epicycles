@@ -41,6 +41,7 @@ struct App {
     float hash_poll;
     EpiVec2 *stroke;       /* free-draw points, window pixels */
     int stroke_n, stroke_cap;
+    char copy_msg[160];    /* toast for when the link reaches the clipboard */
     EpiLoadGen load_gen;   /* bumped by anything that replaces what is shown; stale downloads are dropped */
     bool fetch_pending;    /* a dragged link is downloading */
     bool job_from_url;     /* the JOB_BYTES job came from a dragged link */
@@ -195,6 +196,23 @@ static void check_hash(App *a, bool startup) {
     SDL_free(hash);
 }
 
+static void copy_finished(App *a, WebCopyResult r) {
+    if (r == WEB_COPY_COPIED) {
+        ui_toast(a->copy_msg);
+    } else if (r == WEB_COPY_FAILED) {
+        ui_toast("Couldn't copy. The link is in the address bar.");
+    } /* shared or cancelled: the share sheet already told them; pending: wait for the page */
+}
+
+#ifdef __EMSCRIPTEN__
+/* The page reports how the link went: WebCopyResult values. */
+EMSCRIPTEN_KEEPALIVE void epi_web_copy_done(int result) {
+    if (s_app && result >= WEB_COPY_FAILED && result <= WEB_COPY_CANCELLED) {
+        copy_finished(s_app, (WebCopyResult)result);
+    }
+}
+#endif
+
 static void copy_link(App *a) {
     const int n = scene_circles(a->scene);
     const size_t cap = 16384;
@@ -210,16 +228,15 @@ static void copy_link(App *a) {
                                         a->drawing.penup_count, payload, cap);
     if (len > 0 && web_page_base(base, sizeof base)) {
         snprintf(url, cap + 1024, "%s#%s", base, payload);
-        web_copy_text(url);
         web_set_hash(payload);
         SDL_strlcpy(a->last_hash, payload, sizeof a->last_hash);
-        char msg[160];
         if (strlen(url) > 2000) {
-            snprintf(msg, sizeof msg, "Link copied: %d circles. long link: some chat apps may cut it off", n);
+            snprintf(a->copy_msg, sizeof a->copy_msg,
+                     "Link copied: %d circles. long link: some chat apps may cut it off", n);
         } else {
-            snprintf(msg, sizeof msg, "Link copied: %d circles", n);
+            snprintf(a->copy_msg, sizeof a->copy_msg, "Link copied: %d circles", n);
         }
-        ui_toast(msg);
+        copy_finished(a, web_copy_text(url));
     }
     SDL_free(payload);
     SDL_free(url);
