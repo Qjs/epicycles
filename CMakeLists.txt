@@ -16,6 +16,20 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(EpiWarnings)
 include(EpiEmbed)
 
+# ---- core (headless: libm + stb_image only) --------------------------------
+add_library(epi_core STATIC
+    src/core/image.c
+)
+target_include_directories(epi_core PUBLIC src)
+target_include_directories(epi_core SYSTEM PRIVATE external/stb)
+target_link_libraries(epi_core PUBLIC m)
+epi_set_warnings(epi_core)
+
+add_library(epi_stb STATIC src/core/stb_image_impl.c)
+target_include_directories(epi_stb SYSTEM PRIVATE external/stb)
+target_compile_options(epi_stb PRIVATE -w)
+target_link_libraries(epi_core PRIVATE epi_stb)
+
 # ---- SDL3 ------------------------------------------------------------------
 add_library(epi_sdl INTERFACE)
 if(EMSCRIPTEN)
@@ -58,7 +72,7 @@ add_executable(epicycles
     src/app.c
 )
 target_include_directories(epicycles PRIVATE src)
-target_link_libraries(epicycles PRIVATE epi_imgui epi_sdl m)
+target_link_libraries(epicycles PRIVATE epi_core epi_imgui epi_sdl m)
 epi_set_warnings(epicycles)
 
 if(EMSCRIPTEN)
@@ -76,5 +90,13 @@ if(EMSCRIPTEN)
     if(CMAKE_BUILD_TYPE STREQUAL "Release")
         target_compile_options(epicycles PRIVATE -O3 -flto)
         target_link_options(epicycles PRIVATE -O3 -flto)
+    endif()
+endif()
+
+if(NOT EMSCRIPTEN)
+    include(CTest)
+    if(BUILD_TESTING)
+        add_subdirectory(external/Unity EXCLUDE_FROM_ALL SYSTEM)
+        add_subdirectory(tests)
     endif()
 endif()

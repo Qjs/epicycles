@@ -1,0 +1,81 @@
+#include "unity.h"
+
+#include "core/image.h"
+#include "fixtures.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+void test_image_rejects_garbage(void) {
+    const char *junk = "not an image";
+    EpiGray g = {7, 7, (float *)1};
+    TEST_ASSERT_EQUAL_INT(EPI_ERR_DECODE, epi_image_from_memory((const unsigned char *)junk, strlen(junk), 512, &g));
+    TEST_ASSERT_NULL(g.px);
+    TEST_ASSERT_EQUAL_INT(0, g.w);
+}
+
+void test_image_decodes_png_to_gray(void) {
+    int len = 0;
+    unsigned char *png = fx_png_solid(4, 4, 255, 0, 0, &len);
+    EpiGray g;
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_image_from_memory(png, (size_t)len, 512, &g));
+    TEST_ASSERT_EQUAL_INT(4, g.w);
+    TEST_ASSERT_EQUAL_INT(4, g.h);
+    for (int i = 0; i < 16; ++i) {
+        TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.299f, g.px[i]);
+    }
+    epi_gray_free(&g);
+    free(png);
+}
+
+void test_image_downscales_long_side(void) {
+    int len = 0;
+    unsigned char *png = fx_png_solid(2000, 500, 10, 10, 10, &len);
+    EpiGray g;
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_image_from_memory(png, (size_t)len, 512, &g));
+    TEST_ASSERT_EQUAL_INT(512, g.w);
+    TEST_ASSERT_EQUAL_INT(128, g.h);
+    epi_gray_free(&g);
+    free(png);
+}
+
+void test_image_keeps_small_images(void) {
+    int len = 0;
+    unsigned char *png = fx_png_solid(300, 200, 10, 10, 10, &len);
+    EpiGray g;
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_image_from_memory(png, (size_t)len, 512, &g));
+    TEST_ASSERT_EQUAL_INT(300, g.w);
+    TEST_ASSERT_EQUAL_INT(200, g.h);
+    epi_gray_free(&g);
+    free(png);
+}
+
+void test_image_extreme_aspect(void) {
+    int len = 0;
+    unsigned char *png = fx_png_solid(4000, 1, 10, 10, 10, &len);
+    EpiGray g;
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_image_from_memory(png, (size_t)len, 512, &g));
+    TEST_ASSERT_EQUAL_INT(512, g.w);
+    TEST_ASSERT_EQUAL_INT(1, g.h);
+    epi_gray_free(&g);
+    free(png);
+}
+
+void test_image_alpha_becomes_silhouette(void) {
+    unsigned char rgba[8 * 8 * 4];
+    memset(rgba, 0, sizeof rgba); /* RGB black everywhere */
+    for (int y = 2; y < 6; ++y) {
+        for (int x = 2; x < 6; ++x) {
+            rgba[(y * 8 + x) * 4 + 3] = 255;
+        }
+    }
+    int len = 0;
+    unsigned char *png = fx_png_rgba(8, 8, rgba, &len);
+    EpiGray g;
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_image_from_memory(png, (size_t)len, 512, &g));
+    TEST_ASSERT_TRUE(g.px[3 * 8 + 3] < 0.1f);
+    TEST_ASSERT_TRUE(g.px[0] > 0.9f);
+    TEST_ASSERT_TRUE(g.px[7 * 8 + 7] > 0.9f);
+    epi_gray_free(&g);
+    free(png);
+}
