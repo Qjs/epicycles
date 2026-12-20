@@ -4,12 +4,15 @@
 #include "core/drawing.h"
 #include "core/edges.h"
 #include "core/image.h"
+#include "core/share.h"
+#include "platform/web.h"
 #include "render/gl.h"
 #include "render/scene.h"
 #include "ui/theme.h"
 #include "ui/ui.h"
 
 #include <SDL3/SDL.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -28,6 +31,8 @@ struct App {
     int job_wait;       /* frames to show "Tracing..." before the work runs */
     Uint64 last;
     bool running;
+    char last_hash[16384]; /* last hash seen or written, to notice pasted links */
+    float hash_poll;
 };
 
 static void show_drawing(App *a, EpiDrawing *d, bool from_link) {
@@ -51,6 +56,81 @@ static void show_demo(App *a) {
     epi_gray_free(&a->image);
     show_drawing(a, &d, false);
     a->ui.show_prompt = true;
+}
+
+static void apply_style(App *a, EpiStyle st) {
+    a->ui.style = st;
+    scene_set_style(a->scene, st);
+    theme_apply(st);
+}
+
+/* Show the drawing in a link payload. Returns false (and changes nothing) if it is broken. */
+static bool load_link(App *a, const char *payload) {
+    EpiShare share;
+    if (!epi_share_decode(payload, &share)) {
+        return false;
+    }
+    EpiDrawing d;
+    const EpiStyle st = share.style;
+    if (!epi_drawing_from_share(&share, &d)) {
+        epi_share_free(&share);
+        return false;
+    }
+    epi_gray_free(&a->image);
+    show_drawing(a, &d, true);
+    a->ui.circles = a->ui.circles_max; /* a link shows exactly what was shared */
+    scene_set_circles(a->scene, a->ui.circles);
+    a->ui.show_prompt = false;
+    apply_style(a, st);
+    return true;
+}
+
+static void check_hash(App *a, bool startup) {
+    char *hash = SDL_malloc(sizeof a->last_hash);
+    if (!hash) {
+        return;
+    }
+    const bool have = web_read_hash(hash, sizeof a->last_hash);
+    if (have && strcmp(hash, a->last_hash) != 0) {
+        SDL_strlcpy(a->last_hash, hash, sizeof a->last_hash);
+        if (!load_link(a, hash)) {
+            if (startup) {
+                show_demo(a);
+            }
+            ui_toast("That link looks broken");
+        }
+    }
+    SDL_free(hash);
+}
+
+static void copy_link(App *a) {
+    const int n = scene_circles(a->scene);
+    const size_t cap = 16384;
+    char *payload = SDL_malloc(cap);
+    char *url = SDL_malloc(cap + 1024);
+    char base[1024];
+    if (!payload || !url) {
+        SDL_free(payload);
+        SDL_free(url);
+        return;
+    }
+    const size_t len = epi_share_encode(a->ui.style, a->drawing.circles, n, a->drawing.penups,
+                                        a->drawing.penup_count, payload, cap);
+    if (len > 0 && web_page_base(base, sizeof base)) {
+        snprintf(url, cap + 1024, "%s#%s", base, payload);
+        web_copy_text(url);
+        web_set_hash(payload);
+        SDL_strlcpy(a->last_hash, payload, sizeof a->last_hash);
+        char msg[160];
+        if (strlen(url) > 2000) {
+            snprintf(msg, sizeof msg, "Link copied: %d circles. long link: some chat apps may cut it off", n);
+        } else {
+            snprintf(msg, sizeof msg, "Link copied: %d circles", n);
+        }
+        ui_toast(msg);
+    }
+    SDL_free(payload);
+    SDL_free(url);
 }
 
 static void toast_status(EpiStatus st) {
@@ -108,8 +188,7 @@ static void start_job(App *a, JobKind kind, const char *path) {
 }
 
 App *app_create(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+    web_init(argc, argv);
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return NULL;
@@ -154,6 +233,7 @@ App *app_create(int argc, char **argv) {
                       .playing = true,
                       .show_ui = true};
     show_demo(a);
+    check_hash(a, true);
     a->last = SDL_GetTicksNS();
     a->running = true;
     return a;
@@ -210,8 +290,15 @@ bool app_frame(App *a) {
 
     const UiActions act = ui_frame(&a->ui);
     if (act.style_changed) {
-        scene_set_style(a->scene, a->ui.style);
-        theme_apply(a->ui.style);
+        apply_style(a, a->ui.style);
+    }
+    if (act.copy_link) {
+        copy_link(a);
+    }
+    a->hash_poll += dt;
+    if (a->hash_poll >= 1.0f) {
+        a->hash_poll = 0.0f;
+        check_hash(a, false);
     }
     if (act.circles_changed) {
         scene_set_circles(a->scene, a->ui.circles);

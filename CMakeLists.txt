@@ -88,6 +88,7 @@ add_executable(epicycles
     src/render/scene.c
     src/ui/ui.c
     src/ui/theme.c
+    src/platform/web.c
     ${EPI_FONTS_C}/font_body.c
     ${EPI_FONTS_C}/font_title.c
 )
