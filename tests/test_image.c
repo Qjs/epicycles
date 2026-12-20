@@ -4,6 +4,7 @@
 #include "fixtures.h"
 
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 
 void test_image_rejects_garbage(void) {
@@ -78,4 +79,33 @@ void test_image_alpha_becomes_silhouette(void) {
     TEST_ASSERT_TRUE(g.px[7 * 8 + 7] > 0.9f);
     epi_gray_free(&g);
     free(png);
+}
+
+void test_image_light_shape_on_alpha_has_contrast(void) {
+    /* A white logo on a transparent background (RGB white everywhere) must not vanish. */
+    unsigned char rgba[8 * 8 * 4];
+    memset(rgba, 255, sizeof rgba);
+    for (int i = 0; i < 64; ++i) {
+        rgba[i * 4 + 3] = 0;
+    }
+    for (int y = 2; y < 6; ++y) {
+        for (int x = 2; x < 6; ++x) {
+            rgba[(y * 8 + x) * 4 + 3] = 255;
+        }
+    }
+    int len = 0;
+    unsigned char *png = fx_png_rgba(8, 8, rgba, &len);
+    EpiGray g;
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_image_from_memory(png, (size_t)len, 512, &g));
+    TEST_ASSERT_TRUE(fabsf(g.px[3 * 8 + 3] - g.px[0]) > 0.8f);
+    epi_gray_free(&g);
+    free(png);
+}
+
+void test_drop_temp_path_only_under_filedrop(void) {
+    TEST_ASSERT_TRUE(epi_drop_path_is_temp("/tmp/filedrop/0/logo.png"));
+    TEST_ASSERT_FALSE(epi_drop_path_is_temp("/home/someone/Pictures/me.jpg"));
+    TEST_ASSERT_FALSE(epi_drop_path_is_temp("/tmp/filedrop"));
+    TEST_ASSERT_FALSE(epi_drop_path_is_temp("/tmp/filedrop/../etc/x"));
+    TEST_ASSERT_FALSE(epi_drop_path_is_temp(NULL));
 }

@@ -58,10 +58,19 @@ EpiStatus epi_image_from_memory(const unsigned char *bytes, size_t len, int max_
         stbi_image_free(rgba);
         return EPI_ERR_MEMORY;
     }
+    /* Flatten transparency onto a background that contrasts with the visible pixels: white for
+     * dark shapes, black for light ones (a white logo on alpha 0 must not vanish). */
+    double vis_luma = 0.0, vis_alpha = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+        full[i] = (0.299f * rgba[i * 4 + 0] + 0.587f * rgba[i * 4 + 1] + 0.114f * rgba[i * 4 + 2]) / 255.0f;
+        const float a = rgba[i * 4 + 3] / 255.0f;
+        vis_luma += a * full[i];
+        vis_alpha += a;
+    }
+    const float bg = (vis_alpha > 0.0 && vis_luma / vis_alpha > 0.5) ? 0.0f : 1.0f;
     for (size_t i = 0; i < n; ++i) {
         const float a = rgba[i * 4 + 3] / 255.0f;
-        const float luma = (0.299f * rgba[i * 4 + 0] + 0.587f * rgba[i * 4 + 1] + 0.114f * rgba[i * 4 + 2]) / 255.0f;
-        full[i] = a * luma + (1.0f - a); /* flatten onto white */
+        full[i] = a * full[i] + (1.0f - a) * bg;
     }
     stbi_image_free(rgba);
 
@@ -124,4 +133,10 @@ void epi_gray_free(EpiGray *g) {
         free(g->px);
         gray_zero(g);
     }
+}
+
+bool epi_drop_path_is_temp(const char *path) {
+    static const char prefix[] = "/tmp/filedrop/";
+    return path && strncmp(path, prefix, sizeof prefix - 1) == 0 && path[sizeof prefix - 1] != '\0' &&
+           !strstr(path, "..");
 }

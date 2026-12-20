@@ -59,6 +59,9 @@ void test_phase_wraps(void);
 /* test_trace.c (budget) */
 void test_order_respects_point_budget(void);
 void test_order_keeps_longest_even_over_budget(void);
+/* final review fixes */
+void test_image_light_shape_on_alpha_has_contrast(void);
+void test_drop_temp_path_only_under_filedrop(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -117,5 +120,7 @@ int main(void) {
     /* trace budget */
     RUN_TEST(test_order_respects_point_budget);
     RUN_TEST(test_order_keeps_longest_even_over_budget);
+    RUN_TEST(test_image_light_shape_on_alpha_has_contrast);
+    RUN_TEST(test_drop_temp_path_only_under_filedrop);
     return UNITY_END();
 }

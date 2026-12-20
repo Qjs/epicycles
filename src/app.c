@@ -58,6 +58,17 @@ static void show_demo(App *a) {
     a->ui.show_prompt = true;
 }
 
+/* Delete SDL's web temp copy of a dropped file; a native drop is the user's file and stays. */
+static void drop_cleanup(const char *path) {
+#ifdef __EMSCRIPTEN__
+    if (epi_drop_path_is_temp(path)) {
+        SDL_RemovePath(path);
+    }
+#else
+    (void)path;
+#endif
+}
+
 static void apply_style(App *a, EpiStyle st) {
     a->ui.style = st;
     scene_set_style(a->scene, st);
@@ -141,7 +152,7 @@ static void run_job(App *a) {
     if (a->job == JOB_DROP) {
         EpiGray g;
         EpiStatus st = epi_image_load_file(a->job_path, EPI_MAX_IMAGE_SIDE, &g);
-        SDL_RemovePath(a->job_path);
+        drop_cleanup(a->job_path);
         SDL_free(a->job_path);
         a->job_path = NULL;
         if (st == EPI_OK) {
@@ -177,7 +188,7 @@ static void run_job(App *a) {
 
 static void start_job(App *a, JobKind kind, const char *path) {
     if (a->job_path) { /* a newer drop replaces one that has not run yet */
-        SDL_RemovePath(a->job_path);
+        drop_cleanup(a->job_path);
         SDL_free(a->job_path);
         a->job_path = NULL;
     }
