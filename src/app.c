@@ -511,7 +511,8 @@ App *app_create(int argc, char **argv) {
                       .detail = EPI_DETAIL_DEFAULT,
                       .speed = 1.0f,
                       .playing = true,
-                      .show_ui = true};
+                      .show_ui = true,
+                      .touch = web_is_touch()};
     s_app = a;
     s_open_event = SDL_RegisterEvents(1);
     show_demo(a);

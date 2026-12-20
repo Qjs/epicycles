@@ -236,7 +236,9 @@ static void top_bar(UiState *st, UiActions *act) {
         if (igButton(st->playing ? "Pause" : "Play", (ImVec2_c){64.0f, 0.0f})) {
             st->playing = !st->playing;
         }
-        igSameLine(0.0f, -1.0f);
+        group_end(5);
+
+        group_begin(6); /* its own group so it can wrap on a phone */
         if (igButton("Copy link", (ImVec2_c){0, 0})) {
             act->copy_link = true;
         }
@@ -244,7 +246,7 @@ static void top_bar(UiState *st, UiActions *act) {
         if (igButton("How it works", (ImVec2_c){0, 0})) {
             st->show_help = !st->show_help;
         }
-        group_end(5);
+        group_end(6);
     }
     igEnd();
     igPopStyleVar(1);
@@ -257,7 +259,7 @@ static void help_panel(UiState *st) {
     const ImGuiViewport *vp = igGetMainViewport();
     igSetNextWindowPos((ImVec2_c){vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f}, ImGuiCond_Appearing,
                        (ImVec2_c){0.5f, 0.5f});
-    igSetNextWindowSize((ImVec2_c){520.0f, 0.0f}, ImGuiCond_Always);
+    igSetNextWindowSize((ImVec2_c){fminf(520.0f, vp->Size.x - 24.0f), 0.0f}, ImGuiCond_Always);
     if (igBegin("How it works", &st->show_help,
                 ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize)) {
         igTextWrapped("Any closed drawing can be traced by one point travelling once around a loop.");
@@ -281,10 +283,16 @@ static void help_panel(UiState *st) {
     igEnd();
 }
 
+/* Centred text, shrunk if needed to fit 92% of the window width (phones). */
 static void overlay_text(ImDrawList *dl, ImFont *font, float size, float cx, float y, const char *text, ImU32 col) {
     igPushFont(font, size);
-    const ImVec2_c ts = igCalcTextSize(text, NULL, false, -1.0f);
+    ImVec2_c ts = igCalcTextSize(text, NULL, false, -1.0f);
     igPopFont();
+    const float max_w = igGetMainViewport()->Size.x * 0.92f;
+    if (ts.x > max_w && ts.x > 0.0f) {
+        size *= max_w / ts.x;
+        ts.x = max_w;
+    }
     ImDrawList_AddText_FontPtr(dl, font, size, (ImVec2_c){cx - ts.x * 0.5f, y}, col, text, NULL, 0.0f, NULL);
 }
 
@@ -310,26 +318,30 @@ static void overlays(const UiState *st) {
         const float pulse = 0.45f + 0.25f * (float)sin(now * 2.2);
         const float a = pulse + (1.0f - pulse) * st->drop_hover;
         const float y = vp->Pos.y + vp->Size.y * 0.44f;
-        overlay_text(dl, s_title, PROMPT_SIZE, cx, y, "Drop an image anywhere", rgba_u32(accent, a));
+        overlay_text(dl, s_title, PROMPT_SIZE, cx, y, st->touch ? "Open an image" : "Drop an image anywhere",
+                     rgba_u32(accent, a));
         overlay_text(dl, s_body, BODY_SIZE, cx, y + PROMPT_SIZE + 6.0f,
                      "PNG, JPEG, GIF or BMP. It never leaves your browser.", rgba_u32(text, 0.55f * a + 0.2f));
         overlay_text(dl, s_body, BODY_SIZE, cx, y + PROMPT_SIZE + BODY_SIZE + 12.0f,
-                     "Or press Ctrl+V to paste, or click Open image.", rgba_u32(text, 0.55f * a + 0.2f));
+                     st->touch ? "Or tap Draw to sketch your own." : "Or press Ctrl+V to paste, or click Open image.",
+                     rgba_u32(text, 0.55f * a + 0.2f));
     }
 
     const double age = now - s_toast_at;
     if (s_toast[0] && age < TOAST_SECONDS) {
         const float a = (float)fmin(1.0, (TOAST_SECONDS - age) / 0.6);
+        const float pad = 12.0f, wrap = vp->Size.x - 4.0f * pad; /* long toasts wrap on phones */
         igPushFont(s_body, BODY_SIZE);
-        const ImVec2_c ts = igCalcTextSize(s_toast, NULL, false, -1.0f);
+        const ImVec2_c ts = igCalcTextSize(s_toast, NULL, false, wrap);
         igPopFont();
-        const float pad = 12.0f, y = vp->Pos.y + vp->Size.y - 64.0f;
+        const float y = vp->Pos.y + vp->Size.y - 40.0f - ts.y;
         const ImVec4 bg = igGetStyle()->Colors[ImGuiCol_WindowBg];
         const float bgc[3] = {bg.x, bg.y, bg.z};
         ImDrawList_AddRectFilled(dl, (ImVec2_c){cx - ts.x * 0.5f - pad, y - pad * 0.6f},
                                  (ImVec2_c){cx + ts.x * 0.5f + pad, y + ts.y + pad * 0.6f}, rgba_u32(bgc, 0.92f * a),
                                  10.0f, 0);
-        overlay_text(dl, s_body, BODY_SIZE, cx, y, s_toast, rgba_u32(text, a));
+        ImDrawList_AddText_FontPtr(dl, s_body, BODY_SIZE, (ImVec2_c){cx - ts.x * 0.5f, y}, rgba_u32(text, a), s_toast,
+                                   NULL, wrap, NULL);
     }
 }
 

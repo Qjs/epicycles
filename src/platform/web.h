@@ -19,5 +19,7 @@ typedef enum { WEB_COPY_FAILED = 0, WEB_COPY_COPIED = 1, WEB_COPY_SHARED = 2, WE
 WebCopyResult web_copy_text(const char *text);
 /* Web: click the page's hidden file input (the click must follow a user gesture). Native: no-op. */
 void web_open_file_picker(void);
+/* Web: the main pointer is coarse (a finger). Native: false. */
+bool web_is_touch(void);
 
 #endif

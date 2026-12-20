@@ -91,6 +91,14 @@ void web_open_file_picker(void) {
 #endif
 }
 
+bool web_is_touch(void) {
+#ifdef __EMSCRIPTEN__
+    return emscripten_run_script_int("(window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 1 : 0") != 0;
+#else
+    return false;
+#endif
+}
+
 WebCopyResult web_copy_text(const char *text) {
 #ifdef __EMSCRIPTEN__
     /* SDL 3.2's web port keeps clipboard text in its own memory only, so talk to the browser directly. */

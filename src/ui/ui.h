@@ -21,6 +21,7 @@ typedef struct UiState {
     bool link_mode;   /* drawing came from a link: higher presets are disabled */
     bool drawing_mode; /* free draw: waiting for / recording one stroke */
     bool sketching;    /* a stroke is in progress (hides the hint) */
+    bool touch;        /* phone or tablet: prompt talks about tapping, not dropping */
 } UiState;
 
 typedef struct UiActions {
