@@ -37,6 +37,14 @@ void test_offset_is_k0(void);
 void test_all_circles_reproduce_samples(void);
 void test_sorted_descending(void);
 void test_eval_zero_circles_is_origin(void);
+/* test_share.c */
+void test_base64url_known_vectors(void);
+void test_share_roundtrip_exact_fields(void);
+void test_share_error_bound(void);
+void test_share_keeps_255_longest_penups(void);
+void test_share_size(void);
+void test_share_rejects_garbage(void);
+void test_share_ignores_trailing_params(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -73,5 +81,13 @@ int main(void) {
     RUN_TEST(test_all_circles_reproduce_samples);
     RUN_TEST(test_sorted_descending);
     RUN_TEST(test_eval_zero_circles_is_origin);
+    /* share */
+    RUN_TEST(test_base64url_known_vectors);
+    RUN_TEST(test_share_roundtrip_exact_fields);
+    RUN_TEST(test_share_error_bound);
+    RUN_TEST(test_share_keeps_255_longest_penups);
+    RUN_TEST(test_share_size);
+    RUN_TEST(test_share_rejects_garbage);
+    RUN_TEST(test_share_ignores_trailing_params);
     return UNITY_END();
 }

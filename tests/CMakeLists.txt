@@ -6,6 +6,7 @@ add_executable(epi_tests
     test_trace.c
     test_path.c
     test_fourier.c
+    test_share.c
 )
 target_include_directories(epi_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(epi_tests SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/external/stb)

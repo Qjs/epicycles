@@ -23,6 +23,7 @@ add_library(epi_core STATIC
     src/core/trace.c
     src/core/path.c
     src/core/fourier.c
+    src/core/share.c
 )
 target_include_directories(epi_core PUBLIC src)
 target_include_directories(epi_core SYSTEM PRIVATE external/stb)
