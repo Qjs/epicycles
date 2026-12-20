@@ -66,6 +66,54 @@ EpiStatus epi_pipeline_run(const EpiGray *g, float detail, EpiDrawing *out) {
     return st;
 }
 
+EpiStatus epi_drawing_from_stroke(const EpiVec2 *pts, int n, EpiDrawing *out) {
+    memset(out, 0, sizeof *out);
+    if (!pts || n < EPI_STROKE_MIN_POINTS) {
+        return EPI_ERR_NO_EDGES;
+    }
+    double len = 0.0;
+    float minx = pts[0].x, maxx = pts[0].x, miny = pts[0].y, maxy = pts[0].y;
+    for (int i = 1; i < n; ++i) {
+        len += hypot((double)pts[i].x - pts[i - 1].x, (double)pts[i].y - pts[i - 1].y);
+        minx = fminf(minx, pts[i].x), maxx = fmaxf(maxx, pts[i].x);
+        miny = fminf(miny, pts[i].y), maxy = fmaxf(maxy, pts[i].y);
+    }
+    if (!(len >= EPI_STROKE_MIN_LENGTH)) {
+        return EPI_ERR_NO_EDGES;
+    }
+    const float size = fmaxf(maxx - minx, maxy - miny);
+    const float gap = hypotf(pts[n - 1].x - pts[0].x, pts[n - 1].y - pts[0].y);
+    const bool close = gap <= EPI_STROKE_CLOSE_FRACTION * size;
+    EpiPolyline poly;
+    poly.count = n + (close ? 1 : 0);
+    poly.pts = malloc((size_t)poly.count * sizeof(EpiVec2));
+    poly.pen_down = malloc((size_t)poly.count);
+    if (!poly.pts || !poly.pen_down) {
+        epi_polyline_free(&poly);
+        return EPI_ERR_MEMORY;
+    }
+    memset(poly.pen_down, 1, (size_t)poly.count); /* one continuous stroke */
+    memcpy(poly.pts, pts, (size_t)n * sizeof(EpiVec2));
+    if (close) {
+        poly.pts[n] = pts[0]; /* draw the closing leg: the pen-up back to the start has zero length */
+    }
+    epi_path_normalize(&poly);
+    EpiVec2 *samples = malloc(EPI_SAMPLES * sizeof(EpiVec2));
+    if (!samples) {
+        epi_polyline_free(&poly);
+        return EPI_ERR_MEMORY;
+    }
+    EpiPenUp *penups = NULL;
+    int penup_count = 0;
+    EpiStatus st = epi_path_resample(&poly, EPI_SAMPLES, samples, &penups, &penup_count);
+    epi_polyline_free(&poly);
+    if (st == EPI_OK) {
+        st = drawing_from_samples(samples, penups, penup_count, false, out);
+    }
+    free(samples);
+    return st;
+}
+
 void epi_drawing_demo(EpiDrawing *out) {
     memset(out, 0, sizeof *out);
     /* A heart with a little wobble: smooth, recognizable, and it needs a few dozen circles. */

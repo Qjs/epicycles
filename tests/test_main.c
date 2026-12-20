@@ -62,6 +62,12 @@ void test_order_keeps_longest_even_over_budget(void);
 /* final review fixes */
 void test_image_light_shape_on_alpha_has_contrast(void);
 void test_drop_temp_path_only_under_filedrop(void);
+/* free draw */
+void test_stroke_circle_reproduces(void);
+void test_stroke_open_has_one_penup(void);
+void test_stroke_too_short_rejected(void);
+void test_stroke_identical_points_rejected(void);
+void test_stroke_sparse_flick_finite(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -122,5 +128,10 @@ int main(void) {
     RUN_TEST(test_order_keeps_longest_even_over_budget);
     RUN_TEST(test_image_light_shape_on_alpha_has_contrast);
     RUN_TEST(test_drop_temp_path_only_under_filedrop);
+    RUN_TEST(test_stroke_circle_reproduces);
+    RUN_TEST(test_stroke_open_has_one_penup);
+    RUN_TEST(test_stroke_too_short_rejected);
+    RUN_TEST(test_stroke_identical_points_rejected);
+    RUN_TEST(test_stroke_sparse_flick_finite);
     return UNITY_END();
 }

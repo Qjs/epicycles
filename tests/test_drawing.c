@@ -88,3 +88,68 @@ void test_drawing_from_share_moves_arrays(void) {
     TEST_ASSERT_NULL(s.circles);
     epi_drawing_free(&d);
 }
+
+
+void test_stroke_circle_reproduces(void) {
+    EpiVec2 pts[200];
+    for (int i = 0; i < 200; ++i) {
+        const double a = 6.283185307179586 * i / 200.0;
+        pts[i] = (EpiVec2){(float)(300 + 100 * cos(a)), (float)(300 + 100 * sin(a))};
+    }
+    EpiDrawing d;
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_drawing_from_stroke(pts, 200, &d));
+    TEST_ASSERT_EQUAL_INT(0, d.penup_count);
+    TEST_ASSERT_FALSE(d.from_image);
+    float r[64], mean = 0;
+    for (int i = 0; i < 64; ++i) {
+        const EpiVec2 p = epi_fourier_eval(d.circles, 128, (float)i / 64.0f, NULL);
+        r[i] = sqrtf(p.x * p.x + p.y * p.y);
+        mean += r[i] / 64.0f;
+    }
+    for (int i = 0; i < 64; ++i) {
+        TEST_ASSERT_FLOAT_WITHIN(0.01f * mean, mean, r[i]);
+    }
+    epi_drawing_free(&d);
+}
+
+void test_stroke_open_has_one_penup(void) {
+    EpiVec2 pts[100];
+    for (int i = 0; i < 50; ++i) { /* upper half-circle, then lower one shifted down: an S */
+        const double a = 3.141592653589793 * i / 49.0;
+        pts[i] = (EpiVec2){(float)(200 + 50 * cos(a)), (float)(200 - 50 * sin(a))};
+        pts[50 + i] = (EpiVec2){(float)(200 - 50 * cos(a)), (float)(300 + 50 * sin(a))};
+    }
+    EpiDrawing d;
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_drawing_from_stroke(pts, 100, &d));
+    TEST_ASSERT_EQUAL_INT(1, d.penup_count);
+    epi_drawing_free(&d);
+}
+
+void test_stroke_too_short_rejected(void) {
+    EpiVec2 few[7], tiny[20];
+    for (int i = 0; i < 7; ++i) few[i] = (EpiVec2){(float)(i * 16), 0};
+    for (int i = 0; i < 20; ++i) tiny[i] = (EpiVec2){(float)(i * 1.5), 0};
+    EpiDrawing d;
+    TEST_ASSERT_EQUAL_INT(EPI_ERR_NO_EDGES, epi_drawing_from_stroke(few, 7, &d));
+    TEST_ASSERT_NULL(d.circles);
+    TEST_ASSERT_EQUAL_INT(EPI_ERR_NO_EDGES, epi_drawing_from_stroke(tiny, 20, &d));
+    TEST_ASSERT_EQUAL_INT(EPI_ERR_NO_EDGES, epi_drawing_from_stroke(NULL, 0, &d));
+}
+
+void test_stroke_identical_points_rejected(void) {
+    EpiVec2 pts[50];
+    for (int i = 0; i < 50; ++i) pts[i] = (EpiVec2){10, 10};
+    EpiDrawing d;
+    TEST_ASSERT_EQUAL_INT(EPI_ERR_NO_EDGES, epi_drawing_from_stroke(pts, 50, &d));
+}
+
+void test_stroke_sparse_flick_finite(void) {
+    EpiVec2 pts[8];
+    for (int i = 0; i < 8; ++i) pts[i] = (EpiVec2){(float)(i * 43), (float)(i * 10)};
+    EpiDrawing d;
+    TEST_ASSERT_EQUAL_INT(EPI_OK, epi_drawing_from_stroke(pts, 8, &d));
+    for (int i = 0; i < d.circle_count; ++i) {
+        TEST_ASSERT_TRUE(isfinite(d.circles[i].radius) && isfinite(d.circles[i].phase));
+    }
+    epi_drawing_free(&d);
+}
