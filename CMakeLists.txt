@@ -19,6 +19,7 @@ include(EpiEmbed)
 # ---- core (headless: libm + stb_image only) --------------------------------
 add_library(epi_core STATIC
     src/core/image.c
+    src/core/edges.c
 )
 target_include_directories(epi_core PUBLIC src)
 target_include_directories(epi_core SYSTEM PRIVATE external/stb)

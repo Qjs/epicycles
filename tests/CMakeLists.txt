@@ -2,6 +2,7 @@ add_executable(epi_tests
     test_main.c
     fixtures.c
     test_image.c
+    test_edges.c
 )
 target_include_directories(epi_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(epi_tests SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/external/stb)
