@@ -218,6 +218,21 @@ static void top_bar(UiState *st, UiActions *act) {
         group_end(4);
 
         group_begin(5);
+        if (igButton("Open image", (ImVec2_c){0, 0})) {
+            act->open_pressed = true;
+        }
+        igSameLine(0.0f, -1.0f);
+        if (st->drawing_mode) {
+            igPushStyleColor_Vec4(ImGuiCol_Button, igGetStyle()->Colors[ImGuiCol_ButtonActive]);
+        }
+        if (igButton("Draw", (ImVec2_c){0, 0})) {
+            act->draw_pressed = true;
+        }
+        if (st->drawing_mode) {
+            igPopStyleColor(1);
+        }
+        igSetItemTooltip("Draw one line with the mouse or a finger (D)");
+        igSameLine(0.0f, -1.0f);
         if (igButton(st->playing ? "Pause" : "Play", (ImVec2_c){64.0f, 0.0f})) {
             st->playing = !st->playing;
         }
@@ -285,6 +300,12 @@ static void overlays(const UiState *st) {
     if (st->busy) {
         overlay_text(dl, s_title, PROMPT_SIZE, cx, vp->Pos.y + vp->Size.y * 0.45f, "Tracing...",
                      rgba_u32(accent, 0.95f));
+    } else if (st->drawing_mode && !st->sketching && st->drop_hover <= 0.01f) {
+        const float pulse = 0.55f + 0.25f * (float)sin(now * 2.2);
+        const float y = vp->Pos.y + vp->Size.y * 0.44f;
+        overlay_text(dl, s_title, PROMPT_SIZE, cx, y, "Draw one line.", rgba_u32(accent, pulse));
+        overlay_text(dl, s_body, BODY_SIZE, cx, y + PROMPT_SIZE + 6.0f, "The circles start when you let go.",
+                     rgba_u32(text, 0.75f));
     } else if (st->show_prompt || st->drop_hover > 0.01f) {
         const float pulse = 0.45f + 0.25f * (float)sin(now * 2.2);
         const float a = pulse + (1.0f - pulse) * st->drop_hover;

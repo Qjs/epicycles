@@ -53,6 +53,9 @@ struct Scene {
     PenState pen_state;
     int w, h;
     float density;
+    const EpiVec2 *sketch;
+    int sketch_n;
+    bool sketch_active;
 };
 
 Scene *scene_create(void) {
@@ -291,10 +294,37 @@ static void draw_drop_border(Scene *s, const StyleDef *sd) {
     batch_end(s->batch);
 }
 
+void scene_set_sketch(Scene *s, bool active, const EpiVec2 *pts_px, int n) {
+    s->sketch_active = active;
+    s->sketch = pts_px;
+    s->sketch_n = (active && pts_px) ? n : 0;
+}
+
+static void draw_sketch(Scene *s, const StyleDef *sd) {
+    const float view[4] = {2.0f / (float)s->w, -2.0f / (float)s->h, -1.0f, 1.0f}; /* pixels, y down */
+    batch_begin(s->batch, view, EPI_BLEND_MAX);
+    float rgba[4];
+    const float w = sd->trail_width * s->density;
+    for (int i = 1; i < s->sketch_n; ++i) {
+        /* Colour runs along the stroke the same way it will along the finished trail. */
+        trail_color(s->style, (float)i / (float)s->sketch_n, rgba);
+        rgba[3] = 1.0f;
+        batch_line(s->batch, s->sketch[i - 1], s->sketch[i], w, rgba);
+    }
+    batch_end(s->batch);
+    if (s->sketch_n > 0) {
+        batch_begin(s->batch, view, sd->additive ? EPI_BLEND_ADD : EPI_BLEND_ALPHA);
+        batch_sprite(s->batch, s->sketch[s->sketch_n - 1], sd->pen_size * s->density, sd->pen);
+        batch_end(s->batch);
+    }
+}
+
 void scene_render(Scene *s) {
     const StyleDef *sd = &STYLES[s->style];
     bloom_begin(s->bloom);
-    if (s->drawing && s->curve_valid) {
+    if (s->sketch_active) {
+        draw_sketch(s, sd);
+    } else if (s->drawing && s->curve_valid) {
         float view[4];
         scene_view(s, view);
         const EpiBlend blend = sd->additive ? EPI_BLEND_ADD : EPI_BLEND_ALPHA;

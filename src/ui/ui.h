@@ -19,10 +19,12 @@ typedef struct UiState {
     float drop_hover; /* 0..1 */
     bool show_prompt; /* true while the demo is showing */
     bool link_mode;   /* drawing came from a link: higher presets are disabled */
+    bool drawing_mode; /* free draw: waiting for / recording one stroke */
+    bool sketching;    /* a stroke is in progress (hides the hint) */
 } UiState;
 
 typedef struct UiActions {
-    bool style_changed, circles_changed, detail_released, copy_link;
+    bool style_changed, circles_changed, detail_released, copy_link, draw_pressed, open_pressed;
 } UiActions;
 
 bool ui_init(SDL_Window *w, SDL_GLContext ctx);

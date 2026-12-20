@@ -33,6 +33,8 @@ struct App {
     bool running;
     char last_hash[16384]; /* last hash seen or written, to notice pasted links */
     float hash_poll;
+    EpiVec2 *stroke;       /* free-draw points, window pixels */
+    int stroke_n, stroke_cap;
 };
 
 static void show_drawing(App *a, EpiDrawing *d, bool from_link) {
@@ -56,6 +58,62 @@ static void show_demo(App *a) {
     epi_gray_free(&a->image);
     show_drawing(a, &d, false);
     a->ui.show_prompt = true;
+}
+
+/* Leave free draw, dropping any unfinished stroke; the current drawing shows again. */
+static void end_draw_mode(App *a) {
+    a->ui.drawing_mode = false;
+    a->ui.sketching = false;
+    a->stroke_n = 0;
+    scene_set_sketch(a->scene, false, NULL, 0);
+}
+
+static void begin_draw_mode(App *a) {
+    end_draw_mode(a);
+    a->ui.drawing_mode = true;
+    a->ui.show_help = false;
+    scene_set_sketch(a->scene, true, a->stroke, 0);
+}
+
+static void stroke_add(App *a, float x, float y) {
+    const float d = SDL_GetWindowPixelDensity(a->window);
+    const EpiVec2 p = {x * d, y * d};
+    if (a->stroke_n > 0) {
+        const EpiVec2 q = a->stroke[a->stroke_n - 1];
+        if ((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) < 4.0f * d * d) {
+            return; /* closer than 2 px to the last kept point */
+        }
+    }
+    if (a->stroke_n == a->stroke_cap) {
+        const int cap = a->stroke_cap ? a->stroke_cap * 2 : 1024;
+        if (cap > 1 << 20) {
+            return; /* a million points is plenty */
+        }
+        EpiVec2 *np = realloc(a->stroke, (size_t)cap * sizeof *np);
+        if (!np) {
+            return;
+        }
+        a->stroke = np;
+        a->stroke_cap = cap;
+    }
+    a->stroke[a->stroke_n++] = p;
+    scene_set_sketch(a->scene, true, a->stroke, a->stroke_n);
+}
+
+static void finish_stroke(App *a) {
+    a->ui.sketching = false;
+    EpiDrawing d;
+    const EpiStatus st = epi_drawing_from_stroke(a->stroke, a->stroke_n, &d);
+    if (st == EPI_OK) {
+        end_draw_mode(a);
+        epi_gray_free(&a->image);
+        show_drawing(a, &d, false);
+        a->ui.show_prompt = false;
+    } else {
+        a->stroke_n = 0;
+        scene_set_sketch(a->scene, true, a->stroke, 0);
+        ui_toast(st == EPI_ERR_NO_EDGES ? "Draw a longer line" : "Couldn't make that drawing");
+    }
 }
 
 /* Delete SDL's web temp copy of a dropped file; a native drop is the user's file and stays. */
@@ -87,6 +145,7 @@ static bool load_link(App *a, const char *payload) {
         epi_share_free(&share);
         return false;
     }
+    end_draw_mode(a);
     epi_gray_free(&a->image);
     show_drawing(a, &d, true);
     a->ui.circles = a->ui.circles_max; /* a link shows exactly what was shared */
@@ -187,6 +246,7 @@ static void run_job(App *a) {
 }
 
 static void start_job(App *a, JobKind kind, const char *path) {
+    end_draw_mode(a);
     if (a->job_path) { /* a newer drop replaces one that has not run yet */
         drop_cleanup(a->job_path);
         SDL_free(a->job_path);
@@ -264,6 +324,32 @@ static void handle_event(App *a, const SDL_Event *e) {
             a->ui.show_ui = !a->ui.show_ui;
         } else if (e->key.key == SDLK_SPACE) {
             a->ui.playing = !a->ui.playing;
+        } else if (e->key.key == SDLK_D) {
+            if (a->ui.drawing_mode) {
+                end_draw_mode(a);
+            } else {
+                begin_draw_mode(a);
+            }
+        } else if (e->key.key == SDLK_ESCAPE && a->ui.drawing_mode) {
+            end_draw_mode(a);
+        }
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (a->ui.drawing_mode && !ui_took && e->button.button == SDL_BUTTON_LEFT) {
+            a->stroke_n = 0;
+            a->ui.sketching = true;
+            stroke_add(a, e->button.x, e->button.y);
+        }
+        break;
+    case SDL_EVENT_MOUSE_MOTION:
+        if (a->ui.sketching) {
+            stroke_add(a, e->motion.x, e->motion.y);
+        }
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (a->ui.sketching && e->button.button == SDL_BUTTON_LEFT) {
+            stroke_add(a, e->button.x, e->button.y);
+            finish_stroke(a);
         }
         break;
     case SDL_EVENT_DROP_BEGIN:
@@ -306,6 +392,13 @@ bool app_frame(App *a) {
     if (act.copy_link) {
         copy_link(a);
     }
+    if (act.draw_pressed) {
+        if (a->ui.drawing_mode) {
+            end_draw_mode(a);
+        } else {
+            begin_draw_mode(a);
+        }
+    }
     a->hash_poll += dt;
     if (a->hash_poll >= 1.0f) {
         a->hash_poll = 0.0f;
@@ -335,6 +428,7 @@ void app_destroy(App *a) {
     epi_drawing_free(&a->drawing);
     epi_gray_free(&a->image);
     SDL_free(a->job_path);
+    free(a->stroke);
     SDL_GL_DestroyContext(a->gl);
     SDL_DestroyWindow(a->window);
     free(a);
