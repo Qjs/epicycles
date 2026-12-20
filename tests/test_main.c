@@ -30,6 +30,13 @@ void test_resample_equal_spacing(void);
 void test_resample_circle_on_circle(void);
 void test_resample_reports_jump_range(void);
 void test_resample_single_point_fails(void);
+/* test_fourier.c */
+void test_fft_roundtrip(void);
+void test_circle_path_is_one_circle(void);
+void test_offset_is_k0(void);
+void test_all_circles_reproduce_samples(void);
+void test_sorted_descending(void);
+void test_eval_zero_circles_is_origin(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -59,5 +66,12 @@ int main(void) {
     RUN_TEST(test_resample_circle_on_circle);
     RUN_TEST(test_resample_reports_jump_range);
     RUN_TEST(test_resample_single_point_fails);
+    /* fourier */
+    RUN_TEST(test_fft_roundtrip);
+    RUN_TEST(test_circle_path_is_one_circle);
+    RUN_TEST(test_offset_is_k0);
+    RUN_TEST(test_all_circles_reproduce_samples);
+    RUN_TEST(test_sorted_descending);
+    RUN_TEST(test_eval_zero_circles_is_origin);
     return UNITY_END();
 }

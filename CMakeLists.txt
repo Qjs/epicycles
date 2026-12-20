@@ -22,6 +22,7 @@ add_library(epi_core STATIC
     src/core/edges.c
     src/core/trace.c
     src/core/path.c
+    src/core/fourier.c
 )
 target_include_directories(epi_core PUBLIC src)
 target_include_directories(epi_core SYSTEM PRIVATE external/stb)
